@@ -1,0 +1,249 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="mecha"] {
+  --surface: #FAF8F5;
+  --surface-lowest: #FFFFFF;
+  --surface-low: #F5F2EC;
+  --surface-high: #E9E5DC;
+  --surface-variant: #E3E9F4;
+  --on-surface: #1C1B1A;
+  --on-surface-variant: #494744;
+  --outline: #787570;
+  --outline-variant: #D5D0C8;
+  --primary: #0B4F9C;
+  --on-primary: #FFFFFF;
+  --primary-container: #E8F1FF;
+  --on-primary-container: #062D5E;
+  --secondary: #B82952;
+  --on-secondary: #FFFFFF;
+  --secondary-container: #FFEBF0;
+  --on-secondary-container: #690D29;
+  --tertiary: #0B6E78;
+  --on-tertiary: #FFFFFF;
+  --tertiary-container: #E3F7F9;
+  --on-tertiary-container: #053B41;
+  --spark-gold: #D97706;
+  --spark-gold-soft: #FEF3C7;
+  --success: #15803D;
+  --success-soft: #DCFCE7;
+  --warning: #B45309;
+  --warning-soft: #FEF3C7;
+  --error: #BA1A1A;
+  --error-container: #FFDAD6;
+  --on-error-container: #93000A;
+  --inverse-surface: #31302E;
+  --inverse-on-surface: #F5F2EC;
+}
+
+[data-theme="dino"] {
+  --surface: #F5F8F2;
+  --surface-lowest: #FFFFFF;
+  --surface-low: #EFF4EB;
+  --surface-high: #E2E9DB;
+  --surface-variant: #DDECE0;
+  --on-surface: #1A1D18;
+  --on-surface-variant: #444941;
+  --outline: #6F776A;
+  --outline-variant: #C9D3C3;
+  --primary: #15803D;
+  --on-primary: #FFFFFF;
+  --primary-container: #E4F5E8;
+  --on-primary-container: #0B3D1D;
+  --secondary: #B45309;
+  --on-secondary: #FFFFFF;
+  --secondary-container: #FEF3C7;
+  --on-secondary-container: #5C2802;
+  --tertiary: #0B6E78;
+  --on-tertiary: #FFFFFF;
+  --tertiary-container: #E3F7F9;
+  --on-tertiary-container: #053B41;
+  --spark-gold: #D97706;
+  --spark-gold-soft: #FEF3C7;
+  --success: #15803D;
+  --success-soft: #DCFCE7;
+  --warning: #B45309;
+  --warning-soft: #FEF3C7;
+  --error: #BA1A1A;
+  --error-container: #FFDAD6;
+  --on-error-container: #93000A;
+  --inverse-surface: #252A22;
+  --inverse-on-surface: #EFF4EB;
+}
+
+[data-theme="patisserie"] {
+  --surface: #FDF6F8;
+  --surface-lowest: #FFFFFF;
+  --surface-low: #F8EEF1;
+  --surface-high: #ECDEE3;
+  --surface-variant: #F6DCE6;
+  --on-surface: #1F1A1C;
+  --on-surface-variant: #4D4246;
+  --outline: #7D6D73;
+  --outline-variant: #DFCBD2;
+  --primary: #BE185D;
+  --on-primary: #FFFFFF;
+  --primary-container: #FCE7F3;
+  --on-primary-container: #6B0933;
+  --secondary: #B45309;
+  --on-secondary: #FFFFFF;
+  --secondary-container: #FEF3C7;
+  --on-secondary-container: #5C2802;
+  --tertiary: #6D28D9;
+  --on-tertiary: #FFFFFF;
+  --tertiary-container: #EDE9FE;
+  --on-tertiary-container: #3B0764;
+  --spark-gold: #D97706;
+  --spark-gold-soft: #FEF3C7;
+  --success: #15803D;
+  --success-soft: #DCFCE7;
+  --warning: #B45309;
+  --warning-soft: #FEF3C7;
+  --error: #BA1A1A;
+  --error-container: #FFDAD6;
+  --on-error-container: #93000A;
+  --inverse-surface: #2F2529;
+  --inverse-on-surface: #F8EEF1;
+}
+
+[data-theme="forest"] {
+  --surface: #F3FAF8;
+  --surface-lowest: #FFFFFF;
+  --surface-low: #EBF4F2;
+  --surface-high: #DCE8E5;
+  --surface-variant: #D3ECE6;
+  --on-surface: #181D1C;
+  --on-surface-variant: #414A48;
+  --outline: #6B7875;
+  --outline-variant: #C2D5D0;
+  --primary: #0F766E;
+  --on-primary: #FFFFFF;
+  --primary-container: #CCFBF1;
+  --on-primary-container: #063D38;
+  --secondary: #6D28D9;
+  --on-secondary: #FFFFFF;
+  --secondary-container: #EDE9FE;
+  --on-secondary-container: #3B0764;
+  --tertiary: #15803D;
+  --on-tertiary: #FFFFFF;
+  --tertiary-container: #DCFCE7;
+  --on-tertiary-container: #0B3D1D;
+  --spark-gold: #D97706;
+  --spark-gold-soft: #FEF3C7;
+  --success: #15803D;
+  --success-soft: #DCFCE7;
+  --warning: #B45309;
+  --warning-soft: #FEF3C7;
+  --error: #BA1A1A;
+  --error-container: #FFDAD6;
+  --on-error-container: #93000A;
+  --inverse-surface: #222B29;
+  --inverse-on-surface: #EBF4F2;
+}
+
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-lowest: var(--surface-lowest);
+  --color-surface-low: var(--surface-low);
+  --color-surface-high: var(--surface-high);
+  --color-surface-variant: var(--surface-variant);
+  --color-on-surface: var(--on-surface);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-outline: var(--outline);
+  --color-outline-variant: var(--outline-variant);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-container: var(--primary-container);
+  --color-on-primary-container: var(--on-primary-container);
+  --color-secondary: var(--secondary);
+  --color-on-secondary: var(--on-secondary);
+  --color-secondary-container: var(--secondary-container);
+  --color-on-secondary-container: var(--on-secondary-container);
+  --color-tertiary: var(--tertiary);
+  --color-on-tertiary: var(--on-tertiary);
+  --color-tertiary-container: var(--tertiary-container);
+  --color-on-tertiary-container: var(--on-tertiary-container);
+  --color-spark-gold: var(--spark-gold);
+  --color-spark-gold-soft: var(--spark-gold-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-error: var(--error);
+  --color-error-container: var(--error-container);
+  --color-on-error-container: var(--on-error-container);
+  --color-inverse-surface: var(--inverse-surface);
+  --color-inverse-on-surface: var(--inverse-on-surface);
+
+  --font-headline: "Nunito", "Noto Sans SC", system-ui, sans-serif;
+  --font-display: "Nunito", "Noto Sans SC", system-ui, sans-serif;
+  --font-body: "Commissioner", "Noto Sans SC", system-ui, sans-serif;
+  --font-label: "Commissioner", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: "Commissioner", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+    background-color: var(--surface);
+    color: var(--on-surface);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--surface);
+    color: var(--on-surface);
+    transition:
+      background-color 180ms cubic-bezier(0.32, 0.72, 0, 1),
+      color 180ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.ms-filled {
+  font-variation-settings: "FILL" 1, "wght" 500, "GRAD" 0, "opsz" 24;
+}
+
+@keyframes iosPop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ios-enter {
+  animation: iosPop 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.stitch-transition {
+  transition-property: transform, opacity, background-color, border-color, color;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
