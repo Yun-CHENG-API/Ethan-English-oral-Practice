@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { GrowthDashboard } from "./components/GrowthDashboard";
+import { OfflineIndicator } from "./components/OfflineIndicator";
 import { ProfileAndSquadHub } from "./components/ProfileAndSquadHub";
 import { PronunciationCoach } from "./components/PronunciationCoach";
+import { PWAInstallButton } from "./components/PWAInstallButton";
 import { ReadingWorkshop } from "./components/ReadingWorkshop";
 import { MobileSettingsAndDialectPage } from "./components/SettingsDrawer";
 import { SpeakingStudio } from "./components/SpeakingStudio";
@@ -185,6 +187,7 @@ export default function App() {
     <div className="min-h-screen text-on-surface font-body antialiased sm:py-4 sm:px-3">
       {/* Flagship Liquid Glass Mobile Shell */}
       <div className="liquid-shell min-h-screen sm:min-h-[calc(100vh-2rem)] w-full max-w-[436px] mx-auto sm:rounded-[38px] flex flex-col relative pb-28 sm:overflow-x-clip">
+        <OfflineIndicator />
         {/* 1. FLOATING TRANSLUCENT LIQUID GLASS TOP BAR */}
         <header className="liquid-glass-header sticky top-0 z-30 px-4 py-3 sm:rounded-t-[38px]">
           <div className="flex items-center justify-between gap-2">
@@ -224,8 +227,9 @@ export default function App() {
               </button>
             )}
 
-            {/* Minimal Unified Frosted Glass Metric Capsule + Settings Orb */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Minimal Unified Frosted Glass Metric Capsule + PWA Install + Settings Orb */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <PWAInstallButton />
               <div className="liquid-glass-pill inline-flex items-center rounded-full p-0.5">
                 <button
                   type="button"

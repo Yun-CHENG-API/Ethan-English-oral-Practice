@@ -1718,7 +1718,7 @@ Compute overallScore (average of the 5 dimensions) and determine:
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true, allowedHosts: true },
+      server: { middlewareMode: true, allowedHosts: true, hmr: false },
       appType: "spa",
     });
     app.use(vite.middlewares);
