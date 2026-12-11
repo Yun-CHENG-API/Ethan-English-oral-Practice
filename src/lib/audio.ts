@@ -79,3 +79,57 @@ export async function playSpeech(options: {
     };
   }
 }
+
+export class AudioRecorder {
+  private mediaRecorder: MediaRecorder | null = null;
+  private stream: MediaStream | null = null;
+  private chunks: Blob[] = [];
+  private mimeType = "audio/webm";
+
+  async start(): Promise<void> {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("当前浏览器不支持录音");
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    this.stream = stream;
+    const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+    const supported = preferred.find((m) => MediaRecorder.isTypeSupported(m));
+    this.mimeType = supported ? supported.split(";")[0] : "audio/webm";
+    const recorder = supported
+      ? new MediaRecorder(stream, { mimeType: supported })
+      : new MediaRecorder(stream);
+    this.chunks = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data.size > 0) this.chunks.push(ev.data);
+    };
+    this.mediaRecorder = recorder;
+    recorder.start();
+  }
+
+  stop(): Promise<{ base64: string; mimeType: string }> {
+    return new Promise((resolve, reject) => {
+      const recorder = this.mediaRecorder;
+      if (!recorder) {
+        reject(new Error("录音尚未开始"));
+        return;
+      }
+      recorder.onstop = () => {
+        const blob = new Blob(this.chunks, { type: this.mimeType });
+        this.stream?.getTracks().forEach((t) => t.stop());
+        this.stream = null;
+        this.mediaRecorder = null;
+
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const result = typeof reader.result === "string" ? reader.result : "";
+          const base64 = result.includes(",") ? result.split(",")[1] : result;
+          resolve({ base64, mimeType: this.mimeType });
+        };
+        reader.onerror = () => reject(new Error("读取录音数据失败"));
+        reader.readAsDataURL(blob);
+      };
+      recorder.stop();
+    });
+  }
+}
+

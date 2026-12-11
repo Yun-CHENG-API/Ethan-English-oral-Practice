@@ -1,13 +1,49 @@
 export type ThemeId = "mecha" | "dino" | "patisserie" | "forest";
 export type TargetLanguage = "en" | "fr" | "ja";
+export type CoachLanguageId = "zh" | "en" | "fr" | "ja" | "es" | "de" | "ko" | "it";
 export type GoalTrackId = "textbook_mastery" | "daily_starter" | "ket_a2" | "pet_b1";
 export type DifficultyLevel = "easy" | "standard" | "challenge";
 export type PersonalityId = "sassy" | "coach" | "scholar" | "warm";
 export type VoiceName = "Kore" | "Puck" | "Zephyr" | "Fenrir" | "Charon";
-export type MainTab = "speak" | "read" | "growth" | "avatar";
+export type MainTab = "speak" | "pronounce" | "video" | "read" | "growth" | "profile";
+export type MembershipPlanId = "free" | "monthly" | "annual" | "lifetime";
+export type HskkLevelId = "beginner" | "intermediate" | "advanced";
+
+export interface LanguageRadarScores {
+  speaking: number;
+  listening: number;
+  reading: number;
+  grammar: number;
+  writing: number;
+}
+
+export interface PlacementAssessmentResult {
+  completedAt: string;
+  targetLanguage: TargetLanguage;
+  durationSeconds: number;
+  overallScore: number;
+  cefrLevel: string;
+  lexileLevel: string;
+  levelLabel: string;
+  recommendedDifficulty: DifficultyLevel;
+  radarScores: LanguageRadarScores;
+  strengthZh: string;
+  nextFocusZh: string;
+  parentNoteZh: string;
+}
 
 export interface UnifiedSettings {
   childName: string;
+  country: string;
+  city: string;
+  studyDuration: string;
+  avatarDataUrl: string;
+  grade: string;
+  school: string;
+  motto: string;
+  levelLabel: string;
+  interests: string[];
+  joinedSquadId: string;
   targetLanguage: TargetLanguage;
   goalTrack: GoalTrackId;
   difficultyLevel: DifficultyLevel;
@@ -18,6 +54,84 @@ export interface UnifiedSettings {
   slowSpeech: boolean;
   showChineseHelper: boolean;
 }
+
+export interface CartoonVideoItem {
+  id: string;
+  videoId: string;
+  title: string;
+  titleZh: string;
+  language: TargetLanguage;
+  category: "动画片" | "儿童电影片段" | "分级动画故事";
+  difficulty: DifficultyLevel;
+  durationLabel: string;
+  sourceChannel: string;
+  summaryPromptZh: string;
+  referenceContext: string;
+  keyWords: Array<{ word: string; meaningZh: string }>;
+}
+
+export interface VideoSummaryEvaluation {
+  passed: boolean;
+  score: number;
+  praiseZh: string;
+  feedbackZh: string;
+  keyTakeaway: string;
+  suggestedSentence: string;
+}
+
+export interface VideoSummaryRecord {
+  id: string;
+  videoId: string;
+  videoTitle: string;
+  language: TargetLanguage;
+  summaryText: string;
+  score: number;
+  feedbackZh: string;
+  createdAt: string;
+}
+
+export interface StudySquadInfo {
+  squadId: string;
+  name: string;
+  goalLabel: string;
+  ownerId: string;
+  ownerName: string;
+}
+
+export interface SquadMemberProgress {
+  uid: string;
+  squadId: string;
+  childName: string;
+  grade: string;
+  school: string;
+  themeId: ThemeId;
+  targetLanguage: TargetLanguage;
+  todayDate: string;
+  todayCount: number;
+  dailyGoalCount: number;
+  streakDays: number;
+  xp: number;
+  completedVideoCount: number;
+  recentDates: string[];
+}
+
+export type DollMoodId =
+  | "CALM"
+  | "CURIOUS"
+  | "DETERMINED"
+  | "RELAXED"
+  | "SURPRISED"
+  | "NERVOUS"
+  | "SAD"
+  | "SILLY";
+
+export type StudioBackdropId =
+  | "gallery"
+  | "sky_mist"
+  | "peach_studio"
+  | "sage_clay"
+  | "lilac_soft"
+  | "warm_sand";
 
 export interface CustomAvatarRecipe {
   skinTone: string;
@@ -40,6 +154,12 @@ export interface Companion {
   catchphraseZh: string;
   avatarMode: "portrait" | "custom";
   portraitUrl?: string;
+  dollMoldId?: string;
+  moodTag?: DollMoodId;
+  studioBackdrop?: StudioBackdropId;
+  outfitNoteZh?: string;
+  editionCode?: string;
+  isCustomUpload?: boolean;
   recipe: CustomAvatarRecipe;
 }
 
@@ -209,6 +329,72 @@ export interface QuestStage {
   }>;
 }
 
+export interface PhonemeUnitScore {
+  unit: string;
+  phonetic: string;
+  toneLabel?: string;
+  toneScore?: number;
+  phonemeScore: number;
+  status: "accurate" | "close" | "needs_work";
+  tipZh: string;
+}
+
+export interface PronunciationAssessment {
+  targetText: string;
+  languageId: CoachLanguageId;
+  heardText: string;
+  overallScore: number;
+  toneAccuracyScore: number;
+  phonemeAccuracyScore: number;
+  fluencyScore: number;
+  summaryZh: string;
+  mouthGuideZh: string;
+  units: PhonemeUnitScore[];
+  weakFocusTags: string[];
+}
+
+export interface WeakPhonemeCard {
+  id: string;
+  languageId: CoachLanguageId;
+  word: string;
+  phonetic: string;
+  meaningZh: string;
+  focusTag: string;
+  tipZh: string;
+  lastScore: number;
+  intervalDays: number;
+  dueDate: string;
+  reviewCount: number;
+}
+
+export interface HskkEvaluation {
+  id: string;
+  level: HskkLevelId;
+  promptTitle: string;
+  transcript: string;
+  totalScore: number;
+  pronunciationScore: number;
+  toneScore: number;
+  fluencyScore: number;
+  passStatus: "通过" | "接近过线" | "需冲刺";
+  feedbackZh: string;
+  weakSounds: string[];
+  improvedSample: string;
+  createdAt: string;
+}
+
+export interface PronunciationCoachState {
+  selectedLanguage: CoachLanguageId;
+  membershipPlan: MembershipPlanId;
+  dailyUsageDate: string;
+  dailyFreeChecksUsed: number;
+  dailyFreeLimit: number;
+  completedFreeTestsCount: number;
+  weakPhonemes: WeakPhonemeCard[];
+  hskkHistory: HskkEvaluation[];
+  gameHighScore: number;
+}
+
 export interface AppState {
   settings: UnifiedSettings;
   companions: Companion[];
@@ -222,8 +408,14 @@ export interface AppState {
   portfolio: WritingPortfolioItem[];
   completedQuestIds: string[];
   checkedInDates: string[];
+  dailyCheckInCounts: Record<string, number>;
   xp: number;
   totalSpokenTurns: number;
   totalReadingWords: number;
   dialectQuizSolvedIds: string[];
+  pronunciationCoach: PronunciationCoachState;
+  completedVideoIds: string[];
+  videoSummaries: VideoSummaryRecord[];
+  radarScores: LanguageRadarScores;
+  latestAssessment: PlacementAssessmentResult | null;
 }

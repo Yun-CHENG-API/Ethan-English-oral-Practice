@@ -1,0 +1,331 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Default-Deny Catch-All
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Core Helpers
+    // ===============================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidSquadId(squadId) {
+      return squadId is string && squadId.size() == 6 && squadId.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidTargetLanguage(lang) {
+      return lang is string && lang in ['en', 'fr', 'ja'];
+    }
+
+    function isValidThemeId(theme) {
+      return theme is string && theme in ['mecha', 'dino', 'patisserie', 'forest'];
+    }
+
+    function isValidGoalTrack(track) {
+      return track is string && track in ['textbook_mastery', 'daily_starter', 'ket_a2', 'pet_b1'];
+    }
+
+    function isSquadMember(squadId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/squads/$(squadId)/members/$(request.auth.uid));
+    }
+
+    // ===============================================================
+    // Schema Validators
+    // ===============================================================
+    function isValidRadarScores(scores) {
+      return scores is map &&
+        scores.keys().hasOnly(['speaking', 'listening', 'reading', 'grammar', 'writing']) &&
+        scores.speaking is int && scores.speaking >= 0 && scores.speaking <= 100 &&
+        scores.listening is int && scores.listening >= 0 && scores.listening <= 100 &&
+        scores.reading is int && scores.reading >= 0 && scores.reading <= 100 &&
+        scores.grammar is int && scores.grammar >= 0 && scores.grammar <= 100 &&
+        scores.writing is int && scores.writing >= 0 && scores.writing <= 100;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasOnly([
+        'uid',
+        'childName',
+        'country',
+        'city',
+        'studyDuration',
+        'avatarDataUrl',
+        'grade',
+        'school',
+        'motto',
+        'targetLanguage',
+        'goalTrack',
+        'levelLabel',
+        'interests',
+        'dailyMinutesGoal',
+        'themeId',
+        'joinedSquadId',
+        'streakDays',
+        'xp',
+        'todayDate',
+        'todayCount',
+        'recentCheckIns',
+        'completedVideoCount',
+        'radarScores',
+        'lastAssessmentDate',
+        'lastAssessmentSummary',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId &&
+      data.childName is string && data.childName.size() >= 1 && data.childName.size() <= 40 &&
+      data.country is string && data.country.size() <= 40 &&
+      data.city is string && data.city.size() <= 40 &&
+      data.studyDuration is string && data.studyDuration.size() <= 40 &&
+      data.avatarDataUrl is string && data.avatarDataUrl.size() <= 60000 &&
+      data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 30 &&
+      data.school is string && data.school.size() <= 80 &&
+      data.motto is string && data.motto.size() <= 100 &&
+      isValidTargetLanguage(data.targetLanguage) &&
+      isValidGoalTrack(data.goalTrack) &&
+      data.levelLabel is string && data.levelLabel.size() <= 40 &&
+      data.interests is list && data.interests.size() <= 8 &&
+      data.dailyMinutesGoal is int && data.dailyMinutesGoal >= 5 && data.dailyMinutesGoal <= 120 &&
+      isValidThemeId(data.themeId) &&
+      data.joinedSquadId is string && (data.joinedSquadId.size() == 0 || isValidSquadId(data.joinedSquadId)) &&
+      data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650 &&
+      data.xp is int && data.xp >= 0 && data.xp <= 1000000 &&
+      data.todayDate is string && data.todayDate.size() <= 16 &&
+      data.todayCount is int && data.todayCount >= 0 && data.todayCount <= 500 &&
+      data.recentCheckIns is list && data.recentCheckIns.size() <= 31 &&
+      data.completedVideoCount is int && data.completedVideoCount >= 0 && data.completedVideoCount <= 5000 &&
+      isValidRadarScores(data.radarScores) &&
+      data.lastAssessmentDate is string && data.lastAssessmentDate.size() <= 20 &&
+      data.lastAssessmentSummary is string && data.lastAssessmentSummary.size() <= 240 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidVideoSummary(data, userId) {
+      return data.keys().hasOnly([
+        'uid',
+        'videoId',
+        'videoTitle',
+        'language',
+        'summaryText',
+        'score',
+        'feedbackZh',
+        'createdAt'
+      ]) &&
+      data.uid is string && data.uid == userId &&
+      data.videoId is string && data.videoId.size() >= 1 && data.videoId.size() <= 40 &&
+      data.videoTitle is string && data.videoTitle.size() >= 1 && data.videoTitle.size() <= 160 &&
+      isValidTargetLanguage(data.language) &&
+      data.summaryText is string && data.summaryText.size() >= 1 && data.summaryText.size() <= 600 &&
+      data.score is int && data.score >= 0 && data.score <= 100 &&
+      data.feedbackZh is string && data.feedbackZh.size() <= 300 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidSquad(data, squadId) {
+      return data.keys().hasOnly([
+        'squadId',
+        'name',
+        'goalLabel',
+        'ownerId',
+        'ownerName',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.squadId is string && data.squadId == squadId &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+      data.goalLabel is string && data.goalLabel.size() >= 1 && data.goalLabel.size() <= 60 &&
+      data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+      data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSquadMember(data, squadId, memberId) {
+      return data.keys().hasOnly([
+        'uid',
+        'squadId',
+        'childName',
+        'grade',
+        'school',
+        'themeId',
+        'targetLanguage',
+        'todayDate',
+        'todayCount',
+        'dailyGoalCount',
+        'streakDays',
+        'xp',
+        'completedVideoCount',
+        'recentDates',
+        'joinedAt',
+        'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == memberId &&
+      data.squadId is string && data.squadId == squadId &&
+      data.childName is string && data.childName.size() >= 1 && data.childName.size() <= 40 &&
+      data.grade is string && data.grade.size() <= 30 &&
+      data.school is string && data.school.size() <= 80 &&
+      isValidThemeId(data.themeId) &&
+      isValidTargetLanguage(data.targetLanguage) &&
+      data.todayDate is string && data.todayDate.size() >= 1 && data.todayDate.size() <= 16 &&
+      data.todayCount is int && data.todayCount >= 0 && data.todayCount <= 500 &&
+      data.dailyGoalCount is int && data.dailyGoalCount >= 1 && data.dailyGoalCount <= 50 &&
+      data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650 &&
+      data.xp is int && data.xp >= 0 && data.xp <= 1000000 &&
+      data.completedVideoCount is int && data.completedVideoCount >= 0 && data.completedVideoCount <= 5000 &&
+      data.recentDates is list && data.recentDates.size() <= 14 &&
+      data.joinedAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'childName',
+          'country',
+          'city',
+          'studyDuration',
+          'avatarDataUrl',
+          'grade',
+          'school',
+          'motto',
+          'targetLanguage',
+          'goalTrack',
+          'levelLabel',
+          'interests',
+          'dailyMinutesGoal',
+          'themeId',
+          'joinedSquadId',
+          'streakDays',
+          'xp',
+          'todayDate',
+          'todayCount',
+          'recentCheckIns',
+          'completedVideoCount',
+          'radarScores',
+          'lastAssessmentDate',
+          'lastAssessmentSummary',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isOwner(userId);
+
+      match /videoSummaries/{summaryId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isVerifiedUser() &&
+          isOwner(userId) &&
+          isValidId(summaryId) &&
+          isValidVideoSummary(incoming(), userId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isOwner(userId);
+      }
+    }
+
+    match /squads/{squadId} {
+      allow get: if isSignedIn() && isValidSquadId(squadId);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidSquadId(squadId) &&
+        isValidSquad(incoming(), squadId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        existing().ownerId == request.auth.uid &&
+        isValidSquad(incoming(), squadId) &&
+        incoming().squadId == existing().squadId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'goalLabel',
+          'ownerName',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow get: if isSquadMember(squadId) || isOwner(memberId);
+        allow list: if isSquadMember(squadId);
+        allow create: if isVerifiedUser() &&
+          isOwner(memberId) &&
+          isValidSquadId(squadId) &&
+          exists(/databases/$(database)/documents/squads/$(squadId)) &&
+          isValidSquadMember(incoming(), squadId, memberId) &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isOwner(memberId) &&
+          isValidSquadMember(incoming(), squadId, memberId) &&
+          incoming().uid == existing().uid &&
+          incoming().squadId == existing().squadId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().updatedAt == request.time &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'childName',
+            'grade',
+            'school',
+            'themeId',
+            'targetLanguage',
+            'todayDate',
+            'todayCount',
+            'dailyGoalCount',
+            'streakDays',
+            'xp',
+            'completedVideoCount',
+            'recentDates',
+            'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && (
+          isOwner(memberId) ||
+          (exists(/databases/$(database)/documents/squads/$(squadId)) &&
+            get(/databases/$(database)/documents/squads/$(squadId)).data.ownerId == request.auth.uid)
+        );
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { GOAL_TRACK_OPTIONS, HERO_ISLAND_IMAGE, QUEST_STAGES } from "../data/presets";
 import type { AppState, GoalTrackId } from "../types/learning";
+import { CheckInCalendarCard } from "./CheckInCalendarCard";
 
 interface GrowthDashboardProps {
   state: AppState;
@@ -227,7 +228,13 @@ export function GrowthDashboard({
         </div>
       </section>
 
-      {/* iOS Card 2: 2x2 Quantified Progress Grid */}
+      {/* iOS Card 2: Monthly / Weekly Check-in Activity Calendar */}
+      <CheckInCalendarCard
+        checkedInDates={state.checkedInDates}
+        dailyCheckInCounts={state.dailyCheckInCounts}
+      />
+
+      {/* iOS Card 3: 2x2 Quantified Progress Grid */}
       <section aria-label="核心量化进度" className="grid grid-cols-2 gap-3">
         {progressMetrics.map((m) => (
           <article

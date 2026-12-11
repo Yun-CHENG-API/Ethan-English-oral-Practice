@@ -1,6 +1,6 @@
 {
   "name": "星语岛 LingoSpark",
   "description": "面向小朋友的防冷场 AI 外语口语实战、拍课本学以致用、分级微阅读与多元目标成长应用，内置四套男女主题、AI 捏娃伙伴与课间方言文化小游戏。",
-  "requestFramePermissions": ["microphone"],
+  "requestFramePermissions": ["microphone", "camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

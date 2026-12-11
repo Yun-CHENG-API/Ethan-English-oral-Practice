@@ -5,12 +5,17 @@ import {
   INITIAL_MASTERY_WORDS,
   SAMPLE_TEXTBOOKS,
 } from "../data/presets";
+import { createSeedWeakPhonemes } from "../data/pronunciationPresets";
 import type {
   AdaptiveStory,
   AppState,
+  CoachLanguageId,
   Companion,
   ErrorLogItem,
+  HskkEvaluation,
+  MembershipPlanId,
   OralDiagnosis,
+  PronunciationAssessment,
   TextbookPack,
   UnifiedSettings,
   WritingPortfolioItem,
@@ -18,23 +23,58 @@ import type {
 
 const STORAGE_KEY = "lingospark_state_v2";
 
+function getOffsetDateIso(daysAgo: number): string {
+  const d = new Date(Date.now() - daysAgo * 86400000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function getTodayIso(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return getOffsetDateIso(0);
 }
 
 function getYesterdayIso(): string {
-  const d = new Date(Date.now() - 86400000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return getOffsetDateIso(1);
+}
+
+function createSeedDailyCounts(): Record<string, number> {
+  return {
+    [getOffsetDateIso(1)]: 4,
+    [getOffsetDateIso(2)]: 5,
+    [getOffsetDateIso(3)]: 2,
+    [getOffsetDateIso(5)]: 3,
+    [getOffsetDateIso(6)]: 1,
+    [getOffsetDateIso(8)]: 5,
+    [getOffsetDateIso(10)]: 3,
+    [getOffsetDateIso(12)]: 2,
+  };
+}
+
+function incrementDailyCount(
+  counts: Record<string, number> | undefined,
+  dateIso: string,
+  delta = 1
+): Record<string, number> {
+  const base = counts ?? {};
+  return {
+    ...base,
+    [dateIso]: (base[dateIso] ?? 0) + delta,
+  };
 }
 
 function createInitialState(): AppState {
   return {
     settings: {
       childName: "乐乐",
+      country: "中国",
+      city: "上海",
+      studyDuration: "1 - 2 年",
+      avatarDataUrl: "",
+      grade: "小学三年级",
+      school: "星光实验小学",
+      motto: "每天看一集英文动画，勇敢开口说！",
+      levelLabel: "待完成 5 分钟水平自测",
+      interests: ["皮克斯动画", "恐龙探险", "自然科普"],
+      joinedSquadId: "",
       targetLanguage: "en",
       goalTrack: "textbook_mastery",
       difficultyLevel: "standard",
@@ -65,11 +105,33 @@ function createInitialState(): AppState {
     stories: [],
     portfolio: [],
     completedQuestIds: [],
-    checkedInDates: [getYesterdayIso()],
+    checkedInDates: Object.keys(createSeedDailyCounts()),
+    dailyCheckInCounts: createSeedDailyCounts(),
     xp: 120,
     totalSpokenTurns: 6,
     totalReadingWords: 180,
     dialectQuizSolvedIds: [],
+    pronunciationCoach: {
+      selectedLanguage: "zh",
+      membershipPlan: "free",
+      dailyUsageDate: getTodayIso(),
+      dailyFreeChecksUsed: 0,
+      dailyFreeLimit: 5,
+      completedFreeTestsCount: 0,
+      weakPhonemes: createSeedWeakPhonemes(getTodayIso()),
+      hskkHistory: [],
+      gameHighScore: 0,
+    },
+    completedVideoIds: [],
+    videoSummaries: [],
+    radarScores: {
+      speaking: 62,
+      listening: 68,
+      reading: 65,
+      grammar: 58,
+      writing: 55,
+    },
+    latestAssessment: null,
   };
 }
 
@@ -80,21 +142,103 @@ export function loadInitialState(): AppState {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw) as Partial<AppState>;
     const defaults = createInitialState();
+    const mergedCounts: Record<string, number> = {
+      ...(parsed.dailyCheckInCounts ?? defaults.dailyCheckInCounts),
+    };
+    const mergedDates = new Set<string>(parsed.checkedInDates ?? defaults.checkedInDates);
+    for (const dateIso of mergedDates) {
+      if (!mergedCounts[dateIso]) {
+        mergedCounts[dateIso] = 1;
+      }
+    }
+    for (const dateIso of Object.keys(mergedCounts)) {
+      if (mergedCounts[dateIso] > 0) mergedDates.add(dateIso);
+    }
+
     return {
       ...defaults,
       ...parsed,
+      checkedInDates: Array.from(mergedDates),
+      dailyCheckInCounts: mergedCounts,
+      completedVideoIds: Array.isArray(parsed.completedVideoIds) ? parsed.completedVideoIds : [],
+      videoSummaries: Array.isArray(parsed.videoSummaries) ? parsed.videoSummaries : [],
+      radarScores: {
+        ...defaults.radarScores,
+        ...(parsed.radarScores ?? {}),
+      },
+      latestAssessment: parsed.latestAssessment ?? null,
       settings: {
         ...defaults.settings,
         ...(parsed.settings ?? {}),
+        interests:
+          Array.isArray(parsed.settings?.interests) && parsed.settings.interests.length > 0
+            ? parsed.settings.interests
+            : defaults.settings.interests,
       },
-      companions:
-        parsed.companions && parsed.companions.length > 0
-          ? parsed.companions
-          : defaults.companions,
+      companions: (() => {
+        if (!parsed.companions || parsed.companions.length === 0) return defaults.companions;
+        const defaultById = new Map(defaults.companions.map((c) => [c.id, c]));
+        const upgraded = parsed.companions.map((saved) => {
+          const freshDefault = defaultById.get(saved.id);
+          if (freshDefault) {
+            return {
+              ...freshDefault,
+              moodTag: saved.moodTag ?? freshDefault.moodTag,
+              studioBackdrop: saved.studioBackdrop ?? freshDefault.studioBackdrop,
+            };
+          }
+          // Migrate legacy custom SVG, star_ portraits, or removed reference molds onto original 3D blind-box molds
+          const removedMoldIds = new Set(["mold_zoe", "mold_leo", "mold_nova", "mold_milo"]);
+          const isLegacyImage =
+            !saved.portraitUrl ||
+            saved.portraitUrl.includes("star_") ||
+            saved.portraitUrl.includes("doll_zoe_") ||
+            saved.portraitUrl.includes("doll_leo_") ||
+            saved.portraitUrl.includes("doll_nova_") ||
+            saved.portraitUrl.includes("doll_milo_") ||
+            (saved.dollMoldId ? removedMoldIds.has(saved.dollMoldId) : false);
+          if (isLegacyImage) {
+            const matchedDefault =
+              defaults.companions.find((d) => d.personality === saved.personality) ??
+              defaults.companions[0];
+            return {
+              ...saved,
+              avatarMode: "portrait" as const,
+              portraitUrl: matchedDefault.portraitUrl,
+              dollMoldId: matchedDefault.dollMoldId,
+              moodTag: saved.moodTag ?? matchedDefault.moodTag,
+              studioBackdrop: saved.studioBackdrop ?? matchedDefault.studioBackdrop,
+              outfitNoteZh: matchedDefault.outfitNoteZh,
+              editionCode: saved.editionCode ?? "CUSTOM",
+            };
+          }
+          return saved;
+        });
+        const existingIds = new Set(upgraded.map((c) => c.id));
+        const missingDefaults = defaults.companions.filter((d) => !existingIds.has(d.id));
+        return [...upgraded, ...missingDefaults];
+      })(),
       textbookPacks:
         parsed.textbookPacks && parsed.textbookPacks.length > 0
           ? parsed.textbookPacks
           : defaults.textbookPacks,
+      pronunciationCoach: (() => {
+        const saved = parsed.pronunciationCoach;
+        const today = getTodayIso();
+        if (!saved) return defaults.pronunciationCoach;
+        const sameDay = saved.dailyUsageDate === today;
+        return {
+          ...defaults.pronunciationCoach,
+          ...saved,
+          dailyUsageDate: today,
+          dailyFreeChecksUsed: sameDay ? (saved.dailyFreeChecksUsed ?? 0) : 0,
+          weakPhonemes:
+            Array.isArray(saved.weakPhonemes) && saved.weakPhonemes.length > 0
+              ? saved.weakPhonemes
+              : defaults.pronunciationCoach.weakPhonemes,
+          hskkHistory: Array.isArray(saved.hskkHistory) ? saved.hskkHistory : [],
+        };
+      })(),
     };
   } catch {
     return createInitialState();
@@ -130,6 +274,7 @@ export function useLearningStore() {
       return {
         ...prev,
         checkedInDates: [...prev.checkedInDates, today],
+        dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
         xp: prev.xp + 25,
       };
     });
@@ -151,11 +296,17 @@ export function useLearningStore() {
           lastPracticedAt: today,
         }));
 
+      const nextCheckedIn = prev.checkedInDates.includes(today)
+        ? prev.checkedInDates
+        : [...prev.checkedInDates, today];
+
       return {
         ...prev,
         textbookPacks: [pack, ...prev.textbookPacks],
         activeTextbookId: pack.id,
         masteryWords: [...newWords, ...prev.masteryWords],
+        checkedInDates: nextCheckedIn,
+        dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
         xp: prev.xp + 20,
       };
     });
@@ -278,6 +429,7 @@ export function useLearningStore() {
         grammarRecords: nextGrammar.slice(0, 40),
         errorLogs: nextErrors.slice(0, 30),
         checkedInDates: nextCheckedIn,
+        dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
         totalSpokenTurns: prev.totalSpokenTurns + 1,
         xp: prev.xp + 15 + (diagnosis.stars >= 4 ? 5 : 0),
       };
@@ -285,11 +437,16 @@ export function useLearningStore() {
   };
 
   const saveStory = (story: AdaptiveStory) => {
+    const today = getTodayIso();
     const wordCount = story.paragraphs.join(" ").split(/\s+/).filter(Boolean).length;
     setState((prev) => ({
       ...prev,
       stories: [story, ...prev.stories].slice(0, 15),
       totalReadingWords: prev.totalReadingWords + wordCount,
+      checkedInDates: prev.checkedInDates.includes(today)
+        ? prev.checkedInDates
+        : [...prev.checkedInDates, today],
+      dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
       xp: prev.xp + 20,
     }));
   };
@@ -302,6 +459,7 @@ export function useLearningStore() {
       checkedInDates: prev.checkedInDates.includes(today)
         ? prev.checkedInDates
         : [...prev.checkedInDates, today],
+      dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
       xp: prev.xp + 25,
     }));
   };
@@ -316,6 +474,7 @@ export function useLearningStore() {
         checkedInDates: prev.checkedInDates.includes(today)
           ? prev.checkedInDates
           : [...prev.checkedInDates, today],
+        dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
         xp: already ? prev.xp + 10 : prev.xp + xpReward,
       };
     });
@@ -349,6 +508,282 @@ export function useLearningStore() {
     });
   };
 
+  const setCoachLanguage = (lang: CoachLanguageId) => {
+    setState((prev) => ({
+      ...prev,
+      pronunciationCoach: {
+        ...prev.pronunciationCoach,
+        selectedLanguage: lang,
+      },
+    }));
+  };
+
+  const setMembershipPlan = (plan: MembershipPlanId) => {
+    setState((prev) => ({
+      ...prev,
+      pronunciationCoach: {
+        ...prev.pronunciationCoach,
+        membershipPlan: plan,
+      },
+    }));
+  };
+
+  const recordPronunciationAttempt = (
+    assessment: PronunciationAssessment,
+    meta: {
+      phonetic?: string;
+      meaningZh?: string;
+      countTowardDailyFreeLimit?: boolean;
+      completedFull5WordTest?: boolean;
+    } = {}
+  ) => {
+    const today = getTodayIso();
+    const nextDateIso = (days: number) => {
+      const d = new Date(Date.now() + days * 86400000);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+
+    setState((prev) => {
+      const pc = prev.pronunciationCoach;
+      const isSameDay = pc.dailyUsageDate === today;
+      const currentUsed = isSameDay ? pc.dailyFreeChecksUsed : 0;
+      const nextUsed =
+        meta.countTowardDailyFreeLimit && pc.membershipPlan === "free"
+          ? currentUsed + 1
+          : currentUsed;
+
+      // Update or add weak phoneme card for SRS spaced repetition
+      const nextWeak = [...pc.weakPhonemes];
+      const existingIdx = nextWeak.findIndex(
+        (c) =>
+          c.word.toLowerCase() === assessment.targetText.trim().toLowerCase() &&
+          c.languageId === assessment.languageId
+      );
+
+      if (assessment.overallScore < 88 || existingIdx >= 0) {
+        const focusTag =
+          assessment.weakFocusTags[0] ||
+          assessment.units.find((u) => u.status !== "accurate")?.toneLabel ||
+          "声调与音准";
+        const tipZh =
+          assessment.mouthGuideZh ||
+          assessment.units.find((u) => u.status !== "accurate")?.tipZh ||
+          assessment.summaryZh;
+
+        if (existingIdx >= 0) {
+          const prevCard = nextWeak[existingIdx];
+          const passed = assessment.overallScore >= 85;
+          const nextInterval = passed
+            ? Math.min(14, Math.max(1, prevCard.intervalDays * 2))
+            : 1;
+          nextWeak[existingIdx] = {
+            ...prevCard,
+            lastScore: assessment.overallScore,
+            tipZh,
+            focusTag,
+            intervalDays: nextInterval,
+            dueDate: passed ? nextDateIso(nextInterval) : today,
+            reviewCount: prevCard.reviewCount + 1,
+          };
+        } else {
+          nextWeak.unshift({
+            id: `wp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            languageId: assessment.languageId,
+            word: assessment.targetText.trim(),
+            phonetic:
+              meta.phonetic ||
+              assessment.units.map((u) => u.phonetic).filter(Boolean).join(" "),
+            meaningZh: meta.meaningZh || assessment.summaryZh.slice(0, 26),
+            focusTag,
+            tipZh,
+            lastScore: assessment.overallScore,
+            intervalDays: 1,
+            dueDate: today,
+            reviewCount: 0,
+          });
+        }
+      }
+
+      const nextCheckedIn = prev.checkedInDates.includes(today)
+        ? prev.checkedInDates
+        : [...prev.checkedInDates, today];
+
+      return {
+        ...prev,
+        checkedInDates: nextCheckedIn,
+        dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
+        xp: prev.xp + (meta.completedFull5WordTest ? 30 : 12),
+        pronunciationCoach: {
+          ...pc,
+          dailyUsageDate: today,
+          dailyFreeChecksUsed: nextUsed,
+          completedFreeTestsCount:
+            pc.completedFreeTestsCount + (meta.completedFull5WordTest ? 1 : 0),
+          weakPhonemes: nextWeak.slice(0, 30),
+        },
+      };
+    });
+  };
+
+  const recordHskkEvaluation = (evaluation: HskkEvaluation) => {
+    const today = getTodayIso();
+    setState((prev) => ({
+      ...prev,
+      checkedInDates: prev.checkedInDates.includes(today)
+        ? prev.checkedInDates
+        : [...prev.checkedInDates, today],
+      dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
+      xp: prev.xp + 35,
+      pronunciationCoach: {
+        ...prev.pronunciationCoach,
+        hskkHistory: [evaluation, ...prev.pronunciationCoach.hskkHistory].slice(0, 15),
+      },
+    }));
+  };
+
+  const recordToneGameWin = (score: number) => {
+    const today = getTodayIso();
+    setState((prev) => ({
+      ...prev,
+      checkedInDates: prev.checkedInDates.includes(today)
+        ? prev.checkedInDates
+        : [...prev.checkedInDates, today],
+      dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
+      xp: prev.xp + 15,
+      pronunciationCoach: {
+        ...prev.pronunciationCoach,
+        gameHighScore: Math.max(prev.pronunciationCoach.gameHighScore, score),
+      },
+    }));
+  };
+
+  const recordVideoSummary = (record: import("../types/learning").VideoSummaryRecord) => {
+    const today = getTodayIso();
+    setState((prev) => {
+      const alreadyCompleted = prev.completedVideoIds.includes(record.videoId);
+      const nextCompleted = alreadyCompleted
+        ? prev.completedVideoIds
+        : [...prev.completedVideoIds, record.videoId];
+      const nextCheckedIn = prev.checkedInDates.includes(today)
+        ? prev.checkedInDates
+        : [...prev.checkedInDates, today];
+      return {
+        ...prev,
+        completedVideoIds: nextCompleted,
+        videoSummaries: [record, ...prev.videoSummaries].slice(0, 30),
+        checkedInDates: nextCheckedIn,
+        dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
+        xp: prev.xp + (alreadyCompleted ? 10 : 25),
+      };
+    });
+  };
+
+  const savePlacementAssessment = (
+    result: import("../types/learning").PlacementAssessmentResult
+  ) => {
+    const today = getTodayIso();
+    setState((prev) => ({
+      ...prev,
+      radarScores: result.radarScores,
+      latestAssessment: result,
+      settings: {
+        ...prev.settings,
+        levelLabel: result.levelLabel,
+        difficultyLevel: result.recommendedDifficulty,
+      },
+      checkedInDates: prev.checkedInDates.includes(today)
+        ? prev.checkedInDates
+        : [...prev.checkedInDates, today],
+      dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
+      xp: prev.xp + 30,
+    }));
+  };
+
+  const applyCloudProfile = (cloudData: Record<string, unknown>) => {
+    setState((prev) => {
+      const nextSettings: UnifiedSettings = {
+        ...prev.settings,
+        childName:
+          typeof cloudData.childName === "string" && cloudData.childName.trim()
+            ? cloudData.childName
+            : prev.settings.childName,
+        country:
+          typeof cloudData.country === "string" && cloudData.country.trim()
+            ? cloudData.country
+            : prev.settings.country,
+        city:
+          typeof cloudData.city === "string" && cloudData.city.trim()
+            ? cloudData.city
+            : prev.settings.city,
+        studyDuration:
+          typeof cloudData.studyDuration === "string" && cloudData.studyDuration.trim()
+            ? cloudData.studyDuration
+            : prev.settings.studyDuration,
+        avatarDataUrl:
+          typeof cloudData.avatarDataUrl === "string" && cloudData.avatarDataUrl.startsWith("data:image/")
+            ? cloudData.avatarDataUrl
+            : prev.settings.avatarDataUrl,
+        grade:
+          typeof cloudData.grade === "string" && cloudData.grade.trim()
+            ? cloudData.grade
+            : prev.settings.grade,
+        school:
+          typeof cloudData.school === "string" ? cloudData.school : prev.settings.school,
+        motto: typeof cloudData.motto === "string" ? cloudData.motto : prev.settings.motto,
+        levelLabel:
+          typeof cloudData.levelLabel === "string" && cloudData.levelLabel.trim()
+            ? cloudData.levelLabel
+            : prev.settings.levelLabel,
+        interests:
+          Array.isArray(cloudData.interests) && cloudData.interests.length > 0
+            ? cloudData.interests.map((x) => String(x))
+            : prev.settings.interests,
+        joinedSquadId:
+          typeof cloudData.joinedSquadId === "string"
+            ? cloudData.joinedSquadId
+            : prev.settings.joinedSquadId,
+        dailyMinutesGoal:
+          typeof cloudData.dailyMinutesGoal === "number"
+            ? cloudData.dailyMinutesGoal
+            : prev.settings.dailyMinutesGoal,
+      };
+      const cloudXp = typeof cloudData.xp === "number" ? cloudData.xp : prev.xp;
+      const cloudDates = Array.isArray(cloudData.recentCheckIns)
+        ? cloudData.recentCheckIns.map((x) => String(x))
+        : [];
+      const mergedDates = Array.from(new Set([...prev.checkedInDates, ...cloudDates]));
+      const mergedCounts = { ...prev.dailyCheckInCounts };
+      for (const d of cloudDates) {
+        if (!mergedCounts[d]) mergedCounts[d] = 1;
+      }
+      const todayIso = getTodayIso();
+      if (cloudData.todayDate === todayIso && typeof cloudData.todayCount === "number") {
+        mergedCounts[todayIso] = Math.max(mergedCounts[todayIso] ?? 0, cloudData.todayCount);
+      }
+
+      const rawRadar = cloudData.radarScores as Record<string, unknown> | undefined;
+      const nextRadar =
+        rawRadar && typeof rawRadar === "object"
+          ? {
+              speaking: typeof rawRadar.speaking === "number" ? rawRadar.speaking : prev.radarScores.speaking,
+              listening: typeof rawRadar.listening === "number" ? rawRadar.listening : prev.radarScores.listening,
+              reading: typeof rawRadar.reading === "number" ? rawRadar.reading : prev.radarScores.reading,
+              grammar: typeof rawRadar.grammar === "number" ? rawRadar.grammar : prev.radarScores.grammar,
+              writing: typeof rawRadar.writing === "number" ? rawRadar.writing : prev.radarScores.writing,
+            }
+          : prev.radarScores;
+
+      return {
+        ...prev,
+        settings: nextSettings,
+        radarScores: nextRadar,
+        xp: Math.max(prev.xp, cloudXp),
+        checkedInDates: mergedDates,
+        dailyCheckInCounts: mergedCounts,
+      };
+    });
+  };
+
   const activeCompanion =
     state.companions.find((c) => c.id === state.activeCompanionId) ?? state.companions[0];
 
@@ -373,5 +808,13 @@ export function useLearningStore() {
     saveCompanion,
     selectCompanion,
     solveDialectQuiz,
+    setCoachLanguage,
+    setMembershipPlan,
+    recordPronunciationAttempt,
+    recordHskkEvaluation,
+    recordToneGameWin,
+    recordVideoSummary,
+    savePlacementAssessment,
+    applyCloudProfile,
   };
 }

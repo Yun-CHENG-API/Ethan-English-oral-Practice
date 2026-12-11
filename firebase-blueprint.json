@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private personal profile and synced learning progress for a signed-in LingoSpark learner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching the document ID." },
+        "childName": { "type": "string", "description": "Learner display nickname." },
+        "country": { "type": "string", "description": "Learner country." },
+        "city": { "type": "string", "description": "Learner city." },
+        "studyDuration": { "type": "string", "description": "How long the learner has studied this target language." },
+        "avatarDataUrl": { "type": "string", "description": "Compressed square learner avatar JPEG data URL." },
+        "grade": { "type": "string", "description": "School grade level (e.g. 小学三年级)." },
+        "school": { "type": "string", "description": "School name." },
+        "motto": { "type": "string", "description": "Personal study motto." },
+        "targetLanguage": { "type": "string", "enum": ["en", "fr", "ja"] },
+        "goalTrack": { "type": "string", "enum": ["textbook_mastery", "daily_starter", "ket_a2", "pet_b1"] },
+        "levelLabel": { "type": "string", "description": "Current CEFR / Lexile level badge derived from placement test." },
+        "interests": { "type": "array", "items": { "type": "string" } },
+        "dailyMinutesGoal": { "type": "integer" },
+        "themeId": { "type": "string", "enum": ["mecha", "dino", "patisserie", "forest"] },
+        "joinedSquadId": { "type": "string", "description": "6-character invite code of the joined Study Squad, or empty string." },
+        "streakDays": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "todayDate": { "type": "string" },
+        "todayCount": { "type": "integer" },
+        "recentCheckIns": { "type": "array", "items": { "type": "string" } },
+        "completedVideoCount": { "type": "integer" },
+        "radarScores": {
+          "type": "object",
+          "properties": {
+            "speaking": { "type": "integer" },
+            "listening": { "type": "integer" },
+            "reading": { "type": "integer" },
+            "grammar": { "type": "integer" },
+            "writing": { "type": "integer" }
+          }
+        },
+        "lastAssessmentDate": { "type": "string" },
+        "lastAssessmentSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "childName",
+        "country",
+        "city",
+        "studyDuration",
+        "avatarDataUrl",
+        "grade",
+        "school",
+        "motto",
+        "targetLanguage",
+        "goalTrack",
+        "levelLabel",
+        "interests",
+        "dailyMinutesGoal",
+        "themeId",
+        "joinedSquadId",
+        "streakDays",
+        "xp",
+        "todayDate",
+        "todayCount",
+        "recentCheckIns",
+        "completedVideoCount",
+        "radarScores",
+        "lastAssessmentDate",
+        "lastAssessmentSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VideoSummaryRecord": {
+      "title": "VideoSummaryRecord",
+      "description": "Completed YouTube cartoon or kids movie summary record unlocking the next video.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "videoId": { "type": "string" },
+        "videoTitle": { "type": "string" },
+        "language": { "type": "string", "enum": ["en", "fr", "ja"] },
+        "summaryText": { "type": "string" },
+        "score": { "type": "integer" },
+        "feedbackZh": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "videoId", "videoTitle", "language", "summaryText", "score", "feedbackZh", "createdAt"]
+    },
+    "StudySquad": {
+      "title": "StudySquad",
+      "description": "Small study squad keyed by a 6-character uppercase invite code for daily check-in comparison.",
+      "type": "object",
+      "properties": {
+        "squadId": { "type": "string", "description": "6-character uppercase alphanumeric invite code." },
+        "name": { "type": "string" },
+        "goalLabel": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["squadId", "name", "goalLabel", "ownerId", "ownerName", "createdAt", "updatedAt"]
+    },
+    "SquadMemberProgress": {
+      "title": "SquadMemberProgress",
+      "description": "Non-PII daily check-in progress snapshot shared exclusively with teammates in the same Study Squad.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "squadId": { "type": "string" },
+        "childName": { "type": "string" },
+        "grade": { "type": "string" },
+        "school": { "type": "string" },
+        "themeId": { "type": "string", "enum": ["mecha", "dino", "patisserie", "forest"] },
+        "targetLanguage": { "type": "string", "enum": ["en", "fr", "ja"] },
+        "todayDate": { "type": "string" },
+        "todayCount": { "type": "integer" },
+        "dailyGoalCount": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "completedVideoCount": { "type": "integer" },
+        "recentDates": { "type": "array", "items": { "type": "string" } },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "squadId",
+        "childName",
+        "grade",
+        "school",
+        "themeId",
+        "targetLanguage",
+        "todayDate",
+        "todayCount",
+        "dailyGoalCount",
+        "streakDays",
+        "xp",
+        "completedVideoCount",
+        "recentDates",
+        "joinedAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only learner profile, school/grade metadata, and daily check-in stats."
+    },
+    "/users/{userId}/videoSummaries/{summaryId}": {
+      "schema": { "$ref": "#/entities/VideoSummaryRecord" },
+      "description": "Owner-only log of verified YouTube cartoon summaries."
+    },
+    "/squads/{squadId}": {
+      "schema": { "$ref": "#/entities/StudySquad" },
+      "description": "Invite-code study squad metadata (lookup by exact 6-char invite code only; listing disabled)."
+    },
+    "/squads/{squadId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/SquadMemberProgress" },
+      "description": "Active squad members' daily check-in comparison snapshots; readable only by members of that squad."
+    }
+  }
+}
