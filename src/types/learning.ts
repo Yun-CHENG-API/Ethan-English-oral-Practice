@@ -361,10 +361,30 @@ export interface WeakPhonemeCard {
   meaningZh: string;
   focusTag: string;
   tipZh: string;
+  initialScore?: number;
   lastScore: number;
   intervalDays: number;
   dueDate: string;
   reviewCount: number;
+}
+
+export interface AccentProgressPoint {
+  id: string;
+  date: string;
+  label: string;
+  languageId: CoachLanguageId;
+  overallScore: number;
+  toneScore: number;
+  phonemeScore: number;
+}
+
+export interface VoiceSnapshot {
+  id: string;
+  word: string;
+  languageId: CoachLanguageId;
+  score: number;
+  date: string;
+  audioDataUrl: string;
 }
 
 export interface HskkEvaluation {
@@ -393,6 +413,11 @@ export interface PronunciationCoachState {
   weakPhonemes: WeakPhonemeCard[];
   hskkHistory: HskkEvaluation[];
   gameHighScore: number;
+  accentHistory: AccentProgressPoint[];
+  voiceSnapshots: {
+    first: VoiceSnapshot | null;
+    latest: VoiceSnapshot | null;
+  };
 }
 
 export interface AppState {

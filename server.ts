@@ -94,7 +94,7 @@ async function generateWithFallback(
 ) {
   const isRetryableError = (err: unknown) => {
     const msg = err instanceof Error ? err.message : String(err || "");
-    return /503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED|DEADLINE_EXCEEDED|timeout/i.test(
+    return /503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED|DEADLINE_EXCEEDED|timeout|404|NOT_FOUND|not found|not supported/i.test(
       msg
     );
   };
@@ -106,7 +106,7 @@ async function generateWithFallback(
       throw primaryErr;
     }
     console.warn(
-      `[gemini] Primary model ${request.model} busy (${primaryErr instanceof Error ? primaryErr.message.slice(0, 120) : "error"}), falling back to gemini-3.5-flash-lite`
+      `[gemini] Primary model ${request.model} busy/unavailable (${primaryErr instanceof Error ? primaryErr.message.slice(0, 120) : "error"}), trying fallback models`
     );
 
     const fallbackConfig = request.config ? { ...request.config } : undefined;
@@ -114,24 +114,29 @@ async function generateWithFallback(
       delete (fallbackConfig as Record<string, unknown>).thinkingConfig;
     }
 
-    const fallbackReq = {
-      ...request,
-      model: "gemini-3.5-flash-lite",
-      ...(fallbackConfig ? { config: fallbackConfig } : {}),
-    };
+    const fallbackModels = ["gemini-3.5-flash-lite", "gemini-2.5-flash"];
+    let lastErr: unknown = primaryErr;
 
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        return await ai.models.generateContent(fallbackReq);
-      } catch (fbErr) {
-        if (attempt === 0 && isRetryableError(fbErr)) {
-          await new Promise((r) => setTimeout(r, 650));
-          continue;
+    for (const modelName of fallbackModels) {
+      const fallbackReq = {
+        ...request,
+        model: modelName,
+        ...(fallbackConfig ? { config: fallbackConfig } : {}),
+      };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          return await ai.models.generateContent(fallbackReq);
+        } catch (fbErr) {
+          lastErr = fbErr;
+          if (attempt === 0 && isRetryableError(fbErr)) {
+            await new Promise((r) => setTimeout(r, 500));
+            continue;
+          }
+          break;
         }
-        throw fbErr;
       }
     }
-    throw primaryErr;
+    throw lastErr;
   }
 }
 
@@ -857,7 +862,7 @@ CRITICAL ANTI-DEAD-AIR RULES:
     }
   });
 
-  // 5. Adaptive i+1 Leveled Micro-Story Generator (Speak -> Read -> Write)
+  // 5. Adaptive i+1 Leveled Micro-Story Generator (Speak -> Read -> Retell)
   app.post("/api/reading/generate", async (req, res) => {
     try {
       const {
@@ -866,7 +871,8 @@ CRITICAL ANTI-DEAD-AIR RULES:
         difficultyLevel = "standard",
         focusWords = [],
         topic = "A funny surprise after school",
-        companionName = "Zoe",
+        companionName = "Momo",
+        avoidTitles = [],
       } = req.body as {
         targetLanguage?: string;
         goalTrack?: string;
@@ -874,30 +880,58 @@ CRITICAL ANTI-DEAD-AIR RULES:
         focusWords?: string[];
         topic?: string;
         companionName?: string;
+        avoidTitles?: string[];
       };
 
       const lang = LANGUAGE_LABELS[targetLanguage] ?? LANGUAGE_LABELS.en;
       const wordRange =
         difficultyLevel === "easy"
-          ? "70-100 words"
+          ? "65-95 words across 2 short paragraphs"
           : difficultyLevel === "challenge"
-          ? "140-180 words"
-          : "100-140 words";
+          ? "125-165 words across 2-3 vivid paragraphs"
+          : "90-130 words across 2 lively paragraphs";
+
+      const cleanFocusWords = Array.isArray(focusWords)
+        ? focusWords.map((w) => String(w || "").trim()).filter(Boolean).slice(0, 8)
+        : [];
+      const wordsPrompt =
+        cleanFocusWords.length > 0
+          ? cleanFocusWords.join(", ")
+          : "adventure, favorite, excited, share, remember";
+      const avoidLine =
+        Array.isArray(avoidTitles) && avoidTitles.length > 0
+          ? `Do NOT reuse these previous titles: ${avoidTitles.slice(0, 8).join("; ")}. Invent a fresh, playful new plot.`
+          : "";
 
       const response = await generateWithFallback({
         model: "gemini-4-hydrogen",
-        contents: `Write an engaging, joyful, age-appropriate (7-12 yrs) short story in ${lang.name} starring the child's cartoon buddy ${companionName}.
+        contents: `Write a fresh, joyful, age-appropriate (7-12 yrs) short picture-book story in ${lang.name} starring the child's cartoon buddy ${companionName}.
 Length: ${wordRange}.
 Goal track: ${GOAL_LABELS[goalTrack] ?? GOAL_LABELS.textbook_mastery}.
-Topic: ${topic}.
-Target i+1 vocabulary words to weave naturally into the story: ${focusWords.slice(0, 8).join(", ") || "adventure, favorite, excited, share, remember"}.
-Keep 90% of words easy and familiar so the child enjoys reading without frustration, and highlight 5-7 focus words with phonetics & Chinese meanings for tap-to-learn.
-Also include 1 fun comprehension check question and 1 short creative writing/retell prompt (1-2 sentences) with a helpful starter sentence.`,
+Topic inspiration: ${topic}.
+${avoidLine}
+Target i+1 vocabulary words to weave naturally into the story: ${wordsPrompt}.
+Keep 90% of words easy and familiar so the child can read aloud smoothly, and include 4-6 focus words in glossary with phonetics & Chinese meanings.
+Include 1 fun 3-option comprehension question AND 1 short 1-sentence oral retell prompt in Chinese (writingPromptZh) with a spoken starter sentence (writingStarter) in ${lang.name}.
+CRITICAL: Return ALL required JSON fields including a non-empty paragraphs array and glossary array.`,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.OBJECT,
+            required: [
+              "title",
+              "titleZh",
+              "levelLabel",
+              "paragraphs",
+              "translationZh",
+              "glossary",
+              "quizQuestion",
+              "quizOptions",
+              "quizAnswerIndex",
+              "writingPromptZh",
+              "writingStarter",
+            ],
             properties: {
               title: { type: Type.STRING },
               titleZh: { type: Type.STRING },
@@ -908,6 +942,7 @@ Also include 1 fun comprehension check question and 1 short creative writing/ret
                 type: Type.ARRAY,
                 items: {
                   type: Type.OBJECT,
+                  required: ["word", "phonetic", "meaningZh"],
                   properties: {
                     word: { type: Type.STRING },
                     phonetic: { type: Type.STRING },
@@ -925,11 +960,80 @@ Also include 1 fun comprehension check question and 1 short creative writing/ret
         },
       });
 
-      const data = parseSafeJson(response.text, null);
-      if (!data) {
-        return res.status(502).json({ error: "Failed to generate adaptive story." });
+      const raw = parseSafeJson<Record<string, unknown> | null>(response.text, null);
+      if (!raw) {
+        return res.status(502).json({ error: "故事生成结果解析失败，请再点一次重试。" });
       }
-      return res.json(data);
+
+      const rawParagraphs = Array.isArray(raw.paragraphs)
+        ? raw.paragraphs.map((p) => String(p || "").trim()).filter(Boolean)
+        : [];
+      const fallbackWord1 = cleanFocusWords[0] || "adventure";
+      const fallbackWord2 = cleanFocusWords[1] || "delicious";
+      const paragraphs =
+        rawParagraphs.length > 0
+          ? rawParagraphs
+          : [
+              `${companionName} waves hello on a bright morning. "Today is our ${fallbackWord1} day!" says ${companionName} with a big smile.`,
+              `Together, we share a ${fallbackWord2} snack and discover a fun new surprise before sunset.`,
+            ];
+
+      const rawGlossary = Array.isArray(raw.glossary) ? raw.glossary : [];
+      const glossary = rawGlossary
+        .map((g: unknown) => {
+          const obj = (g && typeof g === "object" ? g : {}) as Record<string, unknown>;
+          return {
+            word: String(obj.word || "").trim(),
+            phonetic: String(obj.phonetic || "").trim(),
+            meaningZh: String(obj.meaningZh || "故事核心词").trim(),
+          };
+        })
+        .filter((g) => g.word.length > 0);
+
+      const safeGlossary =
+        glossary.length > 0
+          ? glossary
+          : (cleanFocusWords.length > 0 ? cleanFocusWords.slice(0, 4) : [fallbackWord1, fallbackWord2]).map(
+              (w) => ({ word: w, phonetic: "", meaningZh: "本篇核心词" })
+            );
+
+      const rawOptions = Array.isArray(raw.quizOptions)
+        ? raw.quizOptions.map((o) => String(o || "").trim()).filter(Boolean)
+        : [];
+      const quizOptions =
+        rawOptions.length >= 2
+          ? rawOptions.slice(0, 3)
+          : [
+              `${companionName} starts a fun ${fallbackWord1} together`,
+              "Everyone goes straight to sleep at noon",
+              "It snows inside the classroom",
+            ];
+
+      const rawIdx = Number(raw.quizAnswerIndex);
+      const quizAnswerIndex =
+        Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx < quizOptions.length ? rawIdx : 0;
+
+      return res.json({
+        title: String(raw.title || `${companionName}'s New Adventure`).trim(),
+        titleZh: String(raw.titleZh || `${companionName} 的全新奇遇`).trim(),
+        levelLabel: String(raw.levelLabel || "蓝思 320L · 专属定制").trim(),
+        paragraphs,
+        translationZh: String(
+          raw.translationZh || `${companionName} 邀请你一起开启一场有趣的新冒险，把刚学的新单词用进故事里！`
+        ).trim(),
+        glossary: safeGlossary,
+        quizQuestion: String(
+          raw.quizQuestion || `What happens in ${companionName}'s story today?`
+        ).trim(),
+        quizOptions,
+        quizAnswerIndex,
+        writingPromptZh: String(
+          raw.writingPromptZh || "用 1 句话开口复述这个故事里你最喜欢的部分，领走星星奖励！"
+        ).trim(),
+        writingStarter: String(
+          raw.writingStarter || `In this story, ${companionName} and I...`
+        ).trim(),
+      });
     } catch (err) {
       return handleApiError(res, err, "reading/generate");
     }
@@ -1716,6 +1820,48 @@ Compute overallScore (average of the 5 dimensions) and determine:
   });
 
   if (process.env.NODE_ENV !== "production") {
+    app.get("/@vite/client", (_req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.type("application/javascript; charset=utf-8").send(`
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement("style");
+    style.setAttribute("type", "text/css");
+    style.setAttribute("data-vite-dev-id", id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export function injectQuery(url) { return url; }
+export class ErrorOverlay extends HTMLElement {}
+`);
+    });
+
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true, allowedHosts: true, hmr: false, ws: false },

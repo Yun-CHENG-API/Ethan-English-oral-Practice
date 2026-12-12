@@ -393,18 +393,15 @@ export function MobileSettingsAndDialectPage({
             每日轻松目标：{settings.dailyMinutesGoal} 分钟开口
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onCheckInToday}
-          disabled={isCheckedInToday}
-          className={`font-mono text-[12px] font-bold px-3.5 py-2 rounded-full tabular-nums shrink-0 cursor-pointer stitch-transition active:scale-95 ${
+        <span
+          className={`font-label text-[11.5px] font-bold px-3 py-1.5 rounded-full shrink-0 ${
             isCheckedInToday
-              ? "bg-surface-lowest text-success cursor-default"
-              : "bg-primary text-on-primary shadow-xs"
+              ? "bg-surface-lowest text-success"
+              : "bg-surface-lowest/80 text-primary"
           }`}
         >
-          {isCheckedInToday ? "已打卡 ✓" : "+25 XP 打卡"}
-        </button>
+          {isCheckedInToday ? "今日已自动打卡 ✓" : "开口后自动打卡"}
+        </span>
       </div>
 
       {/* 4 Theme Swatches */}

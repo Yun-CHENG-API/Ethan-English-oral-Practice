@@ -7,6 +7,7 @@ import {
 } from "../data/presets";
 import { createSeedWeakPhonemes } from "../data/pronunciationPresets";
 import type {
+  AccentProgressPoint,
   AdaptiveStory,
   AppState,
   CoachLanguageId,
@@ -18,6 +19,7 @@ import type {
   PronunciationAssessment,
   TextbookPack,
   UnifiedSettings,
+  VoiceSnapshot,
   WritingPortfolioItem,
 } from "../types/learning";
 
@@ -47,6 +49,56 @@ function createSeedDailyCounts(): Record<string, number> {
     [getOffsetDateIso(10)]: 3,
     [getOffsetDateIso(12)]: 2,
   };
+}
+
+function createSeedAccentHistory(): AccentProgressPoint[] {
+  return [
+    {
+      id: "acc_seed_1",
+      date: getOffsetDateIso(10),
+      label: "起始测音",
+      languageId: "en",
+      overallScore: 72,
+      toneScore: 70,
+      phonemeScore: 73,
+    },
+    {
+      id: "acc_seed_2",
+      date: getOffsetDateIso(7),
+      label: "开口跟读",
+      languageId: "en",
+      overallScore: 76,
+      toneScore: 75,
+      phonemeScore: 77,
+    },
+    {
+      id: "acc_seed_3",
+      date: getOffsetDateIso(4),
+      label: "错音复测",
+      languageId: "zh",
+      overallScore: 80,
+      toneScore: 79,
+      phonemeScore: 81,
+    },
+    {
+      id: "acc_seed_4",
+      date: getOffsetDateIso(2),
+      label: "5词测音",
+      languageId: "en",
+      overallScore: 84,
+      toneScore: 83,
+      phonemeScore: 85,
+    },
+    {
+      id: "acc_seed_5",
+      date: getOffsetDateIso(1),
+      label: "日常开口",
+      languageId: "en",
+      overallScore: 87,
+      toneScore: 86,
+      phonemeScore: 88,
+    },
+  ];
 }
 
 function incrementDailyCount(
@@ -118,9 +170,17 @@ function createInitialState(): AppState {
       dailyFreeChecksUsed: 0,
       dailyFreeLimit: 5,
       completedFreeTestsCount: 0,
-      weakPhonemes: createSeedWeakPhonemes(getTodayIso()),
+      weakPhonemes: createSeedWeakPhonemes(getTodayIso()).map((w) => ({
+        ...w,
+        initialScore: w.lastScore,
+      })),
       hskkHistory: [],
       gameHighScore: 0,
+      accentHistory: createSeedAccentHistory(),
+      voiceSnapshots: {
+        first: null,
+        latest: null,
+      },
     },
     completedVideoIds: [],
     videoSummaries: [],
@@ -234,9 +294,20 @@ export function loadInitialState(): AppState {
           dailyFreeChecksUsed: sameDay ? (saved.dailyFreeChecksUsed ?? 0) : 0,
           weakPhonemes:
             Array.isArray(saved.weakPhonemes) && saved.weakPhonemes.length > 0
-              ? saved.weakPhonemes
+              ? saved.weakPhonemes.map((w) => ({
+                  ...w,
+                  initialScore: w.initialScore ?? w.lastScore,
+                }))
               : defaults.pronunciationCoach.weakPhonemes,
           hskkHistory: Array.isArray(saved.hskkHistory) ? saved.hskkHistory : [],
+          accentHistory:
+            Array.isArray(saved.accentHistory) && saved.accentHistory.length > 0
+              ? saved.accentHistory
+              : defaults.pronunciationCoach.accentHistory,
+          voiceSnapshots: {
+            first: saved.voiceSnapshots?.first ?? null,
+            latest: saved.voiceSnapshots?.latest ?? null,
+          },
         };
       })(),
     };
@@ -417,10 +488,24 @@ export function useLearningStore() {
         nextErrors.unshift(item);
       }
 
-      // 5. Auto check-in today on real speaking turn
+      // 5. Auto check-in today on real speaking turn & append accent progress point
       const nextCheckedIn = prev.checkedInDates.includes(today)
         ? prev.checkedInDates
         : [...prev.checkedInDates, today];
+      const estimatedScore = Math.min(96, Math.max(70, 62 + diagnosis.stars * 7));
+      const speakPoint: AccentProgressPoint = {
+        id: `acc_spk_${Date.now()}`,
+        date: today,
+        label: "开口对话",
+        languageId: prev.settings.targetLanguage,
+        overallScore: estimatedScore,
+        toneScore: estimatedScore,
+        phonemeScore: estimatedScore,
+      };
+      const nextAccentHistory = [
+        ...(prev.pronunciationCoach.accentHistory ?? []),
+        speakPoint,
+      ].slice(-18);
 
       return {
         ...prev,
@@ -432,6 +517,10 @@ export function useLearningStore() {
         dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
         totalSpokenTurns: prev.totalSpokenTurns + 1,
         xp: prev.xp + 15 + (diagnosis.stars >= 4 ? 5 : 0),
+        pronunciationCoach: {
+          ...prev.pronunciationCoach,
+          accentHistory: nextAccentHistory,
+        },
       };
     });
   };
@@ -460,7 +549,19 @@ export function useLearningStore() {
         ? prev.checkedInDates
         : [...prev.checkedInDates, today],
       dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
-      xp: prev.xp + 25,
+      xp: prev.xp + 35,
+    }));
+  };
+
+  const recordStoryReward = (xpReward = 35) => {
+    const today = getTodayIso();
+    setState((prev) => ({
+      ...prev,
+      checkedInDates: prev.checkedInDates.includes(today)
+        ? prev.checkedInDates
+        : [...prev.checkedInDates, today],
+      dailyCheckInCounts: incrementDailyCount(prev.dailyCheckInCounts, today, 1),
+      xp: prev.xp + xpReward,
     }));
   };
 
@@ -535,6 +636,7 @@ export function useLearningStore() {
       meaningZh?: string;
       countTowardDailyFreeLimit?: boolean;
       completedFull5WordTest?: boolean;
+      audioDataUrl?: string;
     } = {}
   ) => {
     const today = getTodayIso();
@@ -552,7 +654,7 @@ export function useLearningStore() {
           ? currentUsed + 1
           : currentUsed;
 
-      // Update or add weak phoneme card for SRS spaced repetition
+      // Update or add weak phoneme card for SRS spaced repetition, preserving initialScore to measure improvement!
       const nextWeak = [...pc.weakPhonemes];
       const existingIdx = nextWeak.findIndex(
         (c) =>
@@ -578,6 +680,7 @@ export function useLearningStore() {
             : 1;
           nextWeak[existingIdx] = {
             ...prevCard,
+            initialScore: prevCard.initialScore ?? prevCard.lastScore,
             lastScore: assessment.overallScore,
             tipZh,
             focusTag,
@@ -596,12 +699,41 @@ export function useLearningStore() {
             meaningZh: meta.meaningZh || assessment.summaryZh.slice(0, 26),
             focusTag,
             tipZh,
+            initialScore: assessment.overallScore,
             lastScore: assessment.overallScore,
             intervalDays: 1,
             dueDate: today,
             reviewCount: 0,
           });
         }
+      }
+
+      const accentPoint: AccentProgressPoint = {
+        id: `acc_${Date.now()}`,
+        date: today,
+        label: assessment.targetText.trim().slice(0, 12),
+        languageId: assessment.languageId,
+        overallScore: assessment.overallScore,
+        toneScore: assessment.toneAccuracyScore,
+        phonemeScore: assessment.phonemeAccuracyScore,
+      };
+      const nextAccentHistory = [...(pc.accentHistory ?? []), accentPoint].slice(-18);
+
+      // Save lightweight real voice before/after snapshots (capped at ~220KB base64 for safe localStorage)
+      let nextSnapshots = pc.voiceSnapshots ?? { first: null, latest: null };
+      if (meta.audioDataUrl && meta.audioDataUrl.length < 220_000) {
+        const snap: VoiceSnapshot = {
+          id: `vs_${Date.now()}`,
+          word: assessment.targetText.trim().slice(0, 24),
+          languageId: assessment.languageId,
+          score: assessment.overallScore,
+          date: today,
+          audioDataUrl: meta.audioDataUrl,
+        };
+        nextSnapshots = {
+          first: nextSnapshots.first ?? snap,
+          latest: snap,
+        };
       }
 
       const nextCheckedIn = prev.checkedInDates.includes(today)
@@ -620,6 +752,8 @@ export function useLearningStore() {
           completedFreeTestsCount:
             pc.completedFreeTestsCount + (meta.completedFull5WordTest ? 1 : 0),
           weakPhonemes: nextWeak.slice(0, 30),
+          accentHistory: nextAccentHistory,
+          voiceSnapshots: nextSnapshots,
         },
       };
     });
@@ -804,6 +938,7 @@ export function useLearningStore() {
     recordSpeakingOutcome,
     saveStory,
     saveWritingPortfolio,
+    recordStoryReward,
     completeQuest,
     saveCompanion,
     selectCompanion,

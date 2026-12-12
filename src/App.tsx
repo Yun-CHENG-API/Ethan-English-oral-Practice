@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
+import { CelebrationOverlay, type CelebrationPayload } from "./components/CelebrationOverlay";
 import { GrowthDashboard } from "./components/GrowthDashboard";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import { ProfileAndSquadHub } from "./components/ProfileAndSquadHub";
@@ -17,7 +18,15 @@ import {
   syncUserProfile,
 } from "./lib/cloudSync";
 import { useLearningStore } from "./lib/store";
-import type { MainTab, ThemeId, VideoSummaryRecord } from "./types/learning";
+import type {
+  HskkEvaluation,
+  MainTab,
+  OralDiagnosis,
+  PlacementAssessmentResult,
+  PronunciationAssessment,
+  ThemeId,
+  VideoSummaryRecord,
+} from "./types/learning";
 
 const THEME_ICONS: Record<ThemeId, string> = {
   mecha: "auto_awesome",
@@ -42,16 +51,16 @@ const PAGE_HEADER_COPY: Record<MainTab, { title: string; subtitle: string }> = {
     subtitle: "看完动画概括内容 · 通过 AI 验证解锁下一集",
   },
   read: {
-    title: "分级绘本多图工坊",
-    subtitle: "蓝思 320L · 用刚学的词读懂 4 个奇幻故事",
+    title: "分级绘本工坊",
+    subtitle: "挑一本故事边听边读，读完领星星奖励",
   },
   growth: {
-    title: "目标路线与成长账本",
-    subtitle: "真实开口词句沉淀 · 每日打卡方块热力图",
+    title: "口音进步与坚持记录",
+    subtitle: "听见自己的口音变地道，看见每一天开口的积累",
   },
   profile: {
     title: "个人中心与打卡小队",
-    subtitle: "年级学校档案 · 邀请码小队每日打卡进度对比",
+    subtitle: "小档案 · 一起打卡的好友小队与陪伴伙伴",
   },
 };
 
@@ -68,6 +77,7 @@ export default function App() {
     recordSpeakingOutcome,
     saveStory,
     saveWritingPortfolio,
+    recordStoryReward,
     completeQuest,
     saveCompanion,
     selectCompanion,
@@ -88,6 +98,15 @@ export default function App() {
   );
   const [overlayPage, setOverlayPage] = useState<OverlayPage>(null);
   const [openSnapRequested, setOpenSnapRequested] = useState(false);
+  const [celebration, setCelebration] = useState<CelebrationPayload | null>(null);
+
+  const triggerCelebration = useCallback((payload: Omit<CelebrationPayload, "id">) => {
+    setCelebration({ ...payload, id: Date.now() + Math.floor(Math.random() * 1000) });
+  }, []);
+
+  const clearCelebration = useCallback((id: number) => {
+    setCelebration((curr) => (curr?.id === id ? null : curr));
+  }, []);
 
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -162,13 +181,116 @@ export default function App() {
     setOpenSnapRequested(true);
   };
 
+  const handleRecordSpeaking = (
+    utterance: string,
+    diagnosis: OralDiagnosis,
+    textbookId: string
+  ) => {
+    recordSpeakingOutcome(utterance, diagnosis, textbookId);
+    const earnedXp = 15 + (diagnosis.stars >= 4 ? 5 : 0);
+    triggerCelebration({
+      title: diagnosis.stars >= 4 ? "开口太棒啦！" : "勇敢开口 +1！",
+      subtitle: diagnosis.praiseZh || "已自动计入今日打卡",
+      xp: earnedXp,
+      tone: "gold",
+    });
+  };
+
+  const handleRecordPronunciation = (
+    assessment: PronunciationAssessment,
+    meta?: {
+      phonetic?: string;
+      meaningZh?: string;
+      countTowardDailyFreeLimit?: boolean;
+      completedFull5WordTest?: boolean;
+      audioDataUrl?: string;
+    }
+  ) => {
+    const prevCard = state.pronunciationCoach.weakPhonemes.find(
+      (c) =>
+        c.word.toLowerCase() === assessment.targetText.trim().toLowerCase() &&
+        c.languageId === assessment.languageId
+    );
+    const delta = prevCard ? assessment.overallScore - prevCard.lastScore : 0;
+    recordPronunciationAttempt(assessment, meta);
+
+    if (meta?.completedFull5WordTest) {
+      triggerCelebration({
+        title: "5 词测音通关！",
+        subtitle: "口音轨迹已更新，继续练更地道",
+        xp: 30,
+        tone: "accent",
+      });
+    } else if (delta > 0) {
+      triggerCelebration({
+        title: `口音进步 +${delta} 分！`,
+        subtitle: `「${assessment.targetText}」达到 ${assessment.overallScore} 分`,
+        xp: 12,
+        tone: "accent",
+      });
+    } else {
+      triggerCelebration({
+        title: assessment.overallScore >= 85 ? "发音很地道！" : "开口练音完成！",
+        subtitle: `综合 ${assessment.overallScore} 分 · 已保存记录`,
+        xp: 12,
+        tone: "success",
+      });
+    }
+  };
+
+  const handleRecordHskk = (evaluation: HskkEvaluation) => {
+    recordHskkEvaluation(evaluation);
+    triggerCelebration({
+      title: "HSKK 模拟完成！",
+      subtitle: `预估成绩 ${evaluation.totalScore} 分`,
+      xp: 35,
+      tone: "accent",
+    });
+  };
+
+  const handleRecordToneGameWin = (score: number) => {
+    recordToneGameWin(score);
+    triggerCelebration({
+      title: "辨调答对啦！",
+      subtitle: `本局累计 ${score} 分`,
+      xp: 15,
+      tone: "gold",
+    });
+  };
+
+  const handleClaimStoryReward = (xpReward = 35) => {
+    recordStoryReward(xpReward);
+    triggerCelebration({
+      title: "绘本通关领奖！",
+      subtitle: "开口复述真棒，已自动打卡",
+      xp: xpReward,
+      tone: "gold",
+    });
+  };
+
   const handleVideoSummaryPassed = (record: VideoSummaryRecord) => {
     recordVideoSummary(record);
+    triggerCelebration({
+      title: "动画复述过关！",
+      subtitle: "解锁下一集，继续看听开口",
+      xp: 25,
+      tone: "success",
+    });
     if (user) {
       void saveVideoSummaryToCloud(user.uid, record).catch((err) => {
         console.warn("Cloud video summary save warning:", err);
       });
     }
+  };
+
+  const handleSavePlacementAssessment = (result: PlacementAssessmentResult) => {
+    savePlacementAssessment(result);
+    triggerCelebration({
+      title: "水平自测完成！",
+      subtitle: `定级：${result.levelLabel}`,
+      xp: 30,
+      tone: "success",
+    });
   };
 
   const headerMeta = overlayPage
@@ -188,6 +310,7 @@ export default function App() {
       {/* Flagship Liquid Glass Mobile Shell */}
       <div className="liquid-shell min-h-screen sm:min-h-[calc(100vh-2rem)] w-full max-w-[436px] mx-auto sm:rounded-[38px] flex flex-col relative pb-28 sm:overflow-x-clip">
         <OfflineIndicator />
+        <CelebrationOverlay event={celebration} onDone={clearCelebration} />
         {/* 1. FLOATING TRANSLUCENT LIQUID GLASS TOP BAR */}
         <header className="liquid-glass-header sticky top-0 z-30 px-4 py-3 sm:rounded-t-[38px]">
           <div className="flex items-center justify-between gap-2">
@@ -285,16 +408,18 @@ export default function App() {
           </div>
         </header>
 
-        {/* 2. AIRY EDITORIAL TITLE BLOCK + SLIDING LIQUID GLASS STUDIO SWITCHER */}
-        <section className="px-4 pt-4 pb-2 space-y-3">
-          <div className="px-0.5">
-            <h1 className="font-headline text-[22px] font-bold tracking-[-0.03em] text-on-surface leading-tight text-balance">
-              {headerMeta.title}
-            </h1>
-            <p className="font-body text-[12.5px] text-on-surface-variant mt-1 leading-relaxed">
-              {headerMeta.subtitle}
-            </p>
-          </div>
+        {/* 2. COMPACT STUDIO SWITCHER OR EDITORIAL TITLE BLOCK */}
+        <section className={`px-4 ${isStudioTab ? "pt-2.5 pb-1" : "pt-3.5 pb-2"} space-y-2.5`}>
+          {!isStudioTab && (
+            <div className="px-0.5">
+              <h1 className="font-headline text-[20px] font-bold tracking-[-0.03em] text-on-surface leading-tight text-balance">
+                {headerMeta.title}
+              </h1>
+              <p className="font-body text-[12px] text-on-surface-variant mt-0.5 leading-relaxed">
+                {headerMeta.subtitle}
+              </p>
+            </div>
+          )}
 
           {isStudioTab && (
             <div
@@ -369,7 +494,7 @@ export default function App() {
                   onConsumeSnapRequest={() => setOpenSnapRequested(false)}
                   onSelectTextbook={selectTextbookPack}
                   onAddTextbook={addTextbookPack}
-                  onRecordSpeaking={recordSpeakingOutcome}
+                  onRecordSpeaking={handleRecordSpeaking}
                   onUpdateSettings={updateSettings}
                   onGoToReading={() => handleTabChange("read")}
                   onOpenDialectBreak={() => {
@@ -385,9 +510,9 @@ export default function App() {
                   voiceName={activeCompanion.voiceName}
                   onSelectLanguage={setCoachLanguage}
                   onSelectPlan={setMembershipPlan}
-                  onRecordAssessment={recordPronunciationAttempt}
-                  onRecordHskk={recordHskkEvaluation}
-                  onRecordGameWin={recordToneGameWin}
+                  onRecordAssessment={handleRecordPronunciation}
+                  onRecordHskk={handleRecordHskk}
+                  onRecordGameWin={handleRecordToneGameWin}
                 />
               )}
 
@@ -412,6 +537,7 @@ export default function App() {
                   portfolio={state.portfolio}
                   onSaveStory={saveStory}
                   onSaveWriting={saveWritingPortfolio}
+                  onClaimStoryReward={handleClaimStoryReward}
                   onOpenDialectBreak={() => {
                     setOverlayPage("dialect");
                     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -423,7 +549,8 @@ export default function App() {
                 <GrowthDashboard
                   state={state}
                   isCheckedInToday={isCheckedInToday}
-                  onCheckInToday={checkInToday}
+                  onGoToSpeak={() => handleTabChange("speak")}
+                  onGoToPronounce={() => handleTabChange("pronounce")}
                   onSelectGoalTrack={(track) => updateSettings({ goalTrack: track })}
                   onCompleteQuest={completeQuest}
                 />
@@ -438,7 +565,7 @@ export default function App() {
                   voiceName={activeCompanion.voiceName}
                   initialSubTab={profileInitialSubTab}
                   onUpdateSettings={updateSettings}
-                  onSavePlacementAssessment={savePlacementAssessment}
+                  onSavePlacementAssessment={handleSavePlacementAssessment}
                   onSelectCompanion={selectCompanion}
                   onSaveCompanion={saveCompanion}
                   onCheckInToday={checkInToday}

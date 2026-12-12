@@ -76,6 +76,9 @@ export function SpeakingStudio({
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [sessionTurnsCount, setSessionTurnsCount] = useState(0);
+  const [showScaffoldHints, setShowScaffoldHints] = useState(false);
+  const [showTextInput, setShowTextInput] = useState(false);
+  const [showGrammarHint, setShowGrammarHint] = useState(false);
 
   // iOS Screen 6: Camera Viewfinder Textbook Snap Modal state
   const [showSnapModal, setShowSnapModal] = useState(false);
@@ -226,6 +229,7 @@ export function SpeakingStudio({
       if (data.scaffolds) setScaffolds(data.scaffolds);
       if (!isStuckHelp && data.diagnosis) {
         setLatestDiagnosis(data.diagnosis);
+        setShowGrammarHint(false);
         onRecordSpeaking(cleaned, data.diagnosis, activeTextbook.id);
         setSessionTurnsCount((c) => c + 1);
       }
@@ -955,75 +959,73 @@ export function SpeakingStudio({
     setScanError(null);
   };
 
-  const completedMissionsCount = activeTextbook.missions.filter((m) => m.completed).length;
-  const allMissionsDone =
-    activeTextbook.missions.length > 0 && completedMissionsCount === activeTextbook.missions.length;
-
   return (
-    <div className="space-y-4">
-      {/* iOS Top Context Card */}
+    <div className="space-y-3.5">
+      {/* Slim Single-Row Topic Switcher (Camera Snap lives cleanly in the center Dock Orb) */}
+      <div className="liquid-glass-pill rounded-2xl px-3 py-1.5 flex items-center gap-2">
+        <span className="font-label text-[11.5px] font-semibold text-on-surface-variant shrink-0">
+          {langMeta.label.split("（")[0]}主题
+        </span>
+        <span className="w-px h-3.5 bg-on-surface/10 shrink-0" aria-hidden="true" />
+        <select
+          aria-label="切换口语话题"
+          value={activeTextbook.id}
+          onChange={(e) => onSelectTextbook(e.target.value)}
+          className="flex-1 min-w-0 min-h-[34px] bg-transparent text-on-surface font-headline text-[13px] font-bold focus:outline-none truncate cursor-pointer"
+        >
+          {textbookPacks.map((tb) => (
+            <option key={tb.id} value={tb.id}>
+              {tb.unitTitle}
+            </option>
+          ))}
+        </select>
+        <span className="font-label text-[11px] font-semibold text-primary shrink-0">
+          {diffMeta.label.slice(0, 2)}
+        </span>
+      </div>
+
+      {/* HERO VOICE-FIRST SPEAKING STAGE (One Clear Task: Listen & Speak!) */}
       <section
-        aria-label="当前课本单元"
-        className="bg-surface-lowest rounded-xl border border-outline-variant p-4 shadow-sm space-y-3"
-      >
-        <div className="space-y-1">
-          <p className="font-label text-[12px] font-semibold text-on-surface-variant">
-            {langMeta.label} · {goalMeta.title.replace("计划", "").replace("冲刺", "").replace("突破", "")} · {diffMeta.label}
-          </p>
-          <h1 className="font-headline text-[20px] font-bold text-on-surface leading-snug">
-            {activeTextbook.unitTitle}
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <select
-            aria-label="切换课本单元"
-            value={activeTextbook.id}
-            onChange={(e) => onSelectTextbook(e.target.value)}
-            className="flex-1 min-w-0 min-h-[44px] pl-3.5 pr-7 py-2 rounded-full bg-surface-low border border-outline-variant text-on-surface font-headline text-[12px] font-bold focus:outline-none focus:border-primary truncate"
-          >
-            {textbookPacks.map((tb) => (
-              <option key={tb.id} value={tb.id}>
-                {tb.unitTitle}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={() => setShowSnapModal(true)}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full bg-secondary text-on-secondary font-headline text-[12px] font-bold shadow-sm active:scale-[0.96] stitch-transition shrink-0 cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              photo_camera
-            </span>
-            <span>拍课本</span>
-          </button>
-        </div>
-      </section>
-
-      {/* iOS Companion Dialogue Stage */}
-      <section
-        aria-label="AI伙伴对话舞台"
-        className="bg-surface-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden"
+        aria-label="AI伙伴开口对话"
+        className="liquid-glass-card rounded-[26px] overflow-hidden"
       >
         {/* Companion Compact Header */}
-        <div className="p-3.5 border-b border-outline-variant bg-surface-low flex items-center justify-between gap-2">
+        <div className="px-3.5 py-2.5 border-b border-on-surface/8 bg-white/55 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <CompanionAvatar companion={companion} size="sm" speaking={isSpeakingAudio} />
+            <CompanionAvatar companion={companion} size="xs" speaking={isSpeakingAudio} />
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="font-headline text-[15px] font-bold text-on-surface truncate">
+              <div className="flex items-center gap-2">
+                <h2 className="font-headline text-[14.5px] font-bold text-on-surface truncate">
                   {companion.name}
                 </h2>
-                <span className="w-2 h-2 rounded-full bg-success shrink-0" />
+                <div
+                  className="inline-flex items-center gap-0.5"
+                  aria-label={`本轮已开口 ${Math.min(5, sessionTurnsCount)} / 5 句`}
+                >
+                  {[0, 1, 2, 3, 4].map((idx) => {
+                    const lit = idx < sessionTurnsCount;
+                    return (
+                      <span
+                        key={idx}
+                        className={`material-symbols-outlined text-[14px] ${
+                          lit ? "ms-filled text-spark-gold star-pop" : "text-outline-variant"
+                        }`}
+                        aria-hidden="true"
+                      >
+                        star
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
-              <p className="font-label text-[12px] text-on-surface-variant truncate">
+              <p className="font-label text-[11px] text-on-surface-variant truncate">
                 {isRecording
-                  ? "正在听你开口说..."
+                  ? "正在认真听你说..."
                   : isSpeakingAudio
-                  ? "正在播报语音..."
-                  : `${personalityMeta.label} · 在线陪练`}
+                  ? "正在说话..."
+                  : sessionTurnsCount >= 5
+                  ? "太棒了！今日 5 颗开口星星已点亮"
+                  : "听一句，点下方蓝色大按钮开口说"}
               </p>
             </div>
           </div>
@@ -1033,10 +1035,10 @@ export function SpeakingStudio({
               type="button"
               aria-pressed={settings.slowSpeech}
               onClick={() => onUpdateSettings({ slowSpeech: !settings.slowSpeech })}
-              className={`min-h-[38px] px-2.5 py-1 rounded-full border font-headline text-[12px] font-bold active:scale-[0.96] stitch-transition cursor-pointer ${
+              className={`min-h-[32px] px-2.5 rounded-full border font-headline text-[11.5px] font-bold active:scale-[0.96] stitch-transition cursor-pointer ${
                 settings.slowSpeech
                   ? "bg-primary-container text-on-primary-container border-primary"
-                  : "bg-surface-lowest text-on-surface border-outline-variant"
+                  : "bg-white/80 text-on-surface border-outline-variant"
               }`}
             >
               {settings.slowSpeech ? "0.8x" : "1.0x"}
@@ -1047,10 +1049,10 @@ export function SpeakingStudio({
               onClick={() =>
                 onUpdateSettings({ showChineseHelper: !settings.showChineseHelper })
               }
-              className={`min-h-[38px] px-2.5 py-1 rounded-full font-headline text-[12px] font-bold active:scale-[0.96] stitch-transition cursor-pointer ${
+              className={`min-h-[32px] px-2.5 rounded-full font-headline text-[11.5px] font-bold active:scale-[0.96] stitch-transition cursor-pointer ${
                 settings.showChineseHelper
                   ? "bg-primary-container text-on-primary-container"
-                  : "bg-surface-lowest border border-outline-variant text-on-surface-variant"
+                  : "bg-white/80 border border-outline-variant text-on-surface-variant"
               }`}
             >
               {settings.showChineseHelper ? "中:开" : "中:关"}
@@ -1058,15 +1060,15 @@ export function SpeakingStudio({
           </div>
         </div>
 
-        {/* Chat Stream */}
-        <div className="p-3.5 space-y-3.5 max-h-[330px] overflow-y-auto bg-surface-lowest">
+        {/* Clean Focused Chat Stream */}
+        <div className="p-3.5 space-y-3 max-h-[255px] overflow-y-auto bg-white/45">
           {turns.map((turn) => {
             const isUser = turn.role === "user";
             const isPlayingThis = isSpeakingAudio && activeAudioText === turn.text;
             if (isUser) {
               return (
                 <div key={turn.id} className="flex items-start justify-end ios-enter">
-                  <div className="max-w-[85%] bg-primary text-on-primary rounded-xl rounded-tr-sm p-3.5 shadow-sm">
+                  <div className="max-w-[85%] bg-primary text-on-primary rounded-2xl rounded-tr-sm px-3.5 py-2.5 shadow-sm">
                     <p className="font-headline text-[14px] leading-relaxed font-semibold">
                       {turn.text}
                     </p>
@@ -1075,33 +1077,28 @@ export function SpeakingStudio({
               );
             }
             return (
-              <div key={turn.id} className="flex items-start gap-2.5 ios-enter">
-                <CompanionAvatar
-                  companion={companion}
-                  size="xs"
-                  shape="circle"
-                  speaking={isPlayingThis}
-                  className="mt-1 !w-8 !h-8"
-                />
-                <div className="flex-1 min-w-0 bg-surface-low rounded-xl rounded-tl-sm border border-outline-variant p-3.5 space-y-1.5">
-                  <p className="font-headline text-[14px] leading-relaxed text-on-surface font-semibold">
+              <div key={turn.id} className="ios-enter">
+                <div className="bg-white/90 rounded-2xl rounded-tl-sm border border-outline-variant/80 p-3.5 space-y-2 shadow-xs">
+                  <p className="font-headline text-[15px] leading-relaxed text-on-surface font-semibold">
                     {turn.text}
                   </p>
                   {settings.showChineseHelper && turn.zh && (
-                    <p className="font-label text-[12px] text-on-surface-variant leading-relaxed">
+                    <p className="font-body text-[12px] text-on-surface-variant leading-relaxed">
                       {turn.zh}
                     </p>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => void speakOut(turn.text)}
-                    className="inline-flex items-center gap-1 min-h-[34px] px-3 py-1 rounded-full bg-surface-lowest border border-outline-variant text-primary font-headline text-[12px] font-bold active:scale-[0.96] stitch-transition cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                      {isPlayingThis ? "graphic_eq" : "volume_up"}
-                    </span>
-                    <span>{isPlayingThis ? "播放中" : "再听一遍"}</span>
-                  </button>
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => void speakOut(turn.text)}
+                      className="inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full bg-primary-container/70 text-primary font-headline text-[12px] font-bold active:scale-[0.96] stitch-transition cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        {isPlayingThis ? "graphic_eq" : "volume_up"}
+                      </span>
+                      <span>{isPlayingThis ? "播放中..." : "听这一句"}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -1113,296 +1110,235 @@ export function SpeakingStudio({
                 progress_activity
               </span>
               <span>
-                {isTranscribing ? "正在识别语音..." : `${companion.name} 正在思考回应...`}
+                {isTranscribing ? "正在听懂你说的话..." : `${companion.name} 正在回应你...`}
               </span>
             </div>
           )}
           <div ref={chatEndRef} />
         </div>
 
-        {/* Dashed Anti-Dead-Air Speaking Scaffolds */}
-        <div className="mx-3.5 mb-3.5 p-3.5 rounded-xl border-2 border-dashed border-outline-variant bg-surface-low space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-headline text-[14px] font-bold text-on-surface inline-flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
-                lightbulb
-              </span>
-              防冷场开口脚手架
-            </span>
-            <button
-              type="button"
-              disabled={isSending}
-              onClick={() => void sendToCompanion("", true)}
-              className="min-h-[34px] px-3 py-1 rounded-full bg-secondary-container text-secondary font-headline text-[12px] font-bold active:scale-[0.96] stitch-transition cursor-pointer shrink-0 disabled:opacity-50"
-            >
-              换简单问法
-            </button>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {scaffolds.keywords.map((kw) => (
-              <button
-                key={kw}
-                type="button"
-                onClick={() => {
-                  setDraft((prev) => (prev ? `${prev} ${kw}` : kw));
-                  inputRef.current?.focus();
-                }}
-                className="min-h-[36px] px-3 py-1 rounded-full bg-surface-lowest border border-outline-variant text-primary font-headline text-[12px] font-bold active:scale-[0.96] stitch-transition cursor-pointer"
-              >
-                + {kw}
-              </button>
-            ))}
-          </div>
-
-          <div className="p-3 rounded-lg bg-surface-lowest border border-outline-variant space-y-2">
-            <p className="font-headline text-[13px] text-on-surface leading-snug font-semibold">
-              {scaffolds.modelAnswer}
-            </p>
-            <p className="text-[11px] text-on-surface-variant">
-              句型：{scaffolds.sentenceFrame}
-            </p>
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setDraft(scaffolds.sentenceFrame.replace(/___/g, "").trim());
-                  inputRef.current?.focus();
-                }}
-                className="min-h-[36px] px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-headline text-[12px] font-bold active:scale-[0.96] stitch-transition cursor-pointer"
-              >
-                填入句型
-              </button>
-              <button
-                type="button"
-                onClick={() => void speakOut(scaffolds.modelAnswer)}
-                className="min-h-[36px] px-3 py-1 rounded-full bg-surface-low border border-outline-variant text-on-surface font-headline text-[12px] font-bold active:scale-[0.96] stitch-transition cursor-pointer"
-              >
-                听示范
-              </button>
-              <button
-                type="button"
-                disabled={isSending}
-                onClick={() => void sendToCompanion(scaffolds.modelAnswer, false)}
-                className="min-h-[36px] px-3 py-1 rounded-full bg-tertiary text-on-tertiary font-headline text-[12px] font-bold active:scale-[0.96] stitch-transition cursor-pointer disabled:opacity-50"
-              >
-                照这样说
-              </button>
-            </div>
-          </div>
-        </div>
-
         {statusError && (
-          <div className="mx-3.5 mb-3 text-[12px] px-3 py-2 rounded-lg bg-error-container text-on-error-container font-medium">
+          <div className="mx-3.5 mt-2 text-[12px] px-3 py-2 rounded-xl bg-error-container text-on-error-container font-medium">
             {statusError}
           </div>
         )}
 
-        {/* iOS Voice & Text Input Bar */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void sendToCompanion(draft, false);
-          }}
-          className="p-3 border-t border-outline-variant bg-surface-lowest flex items-center gap-2"
-        >
+        {/* PRIMARY HERO VOICE ACTION (Always Visible Above the Fold!) */}
+        <div className="p-3.5 bg-white/75 border-t border-on-surface/8 space-y-2.5">
           <button
             type="button"
             onClick={() => void toggleRecording()}
             disabled={isSending || isTranscribing}
-            className={`inline-flex items-center justify-center gap-1 min-h-[44px] px-3.5 py-2 rounded-full font-headline text-[12px] font-bold shadow-sm active:scale-[0.96] stitch-transition shrink-0 cursor-pointer disabled:opacity-50 ${
-              isRecording ? "bg-error text-on-primary" : "bg-secondary text-on-secondary"
+            className={`w-full min-h-[54px] px-5 rounded-full font-headline text-[15px] font-bold inline-flex items-center justify-center gap-2 shadow-md active:scale-[0.97] stitch-transition cursor-pointer disabled:opacity-50 ${
+              isRecording
+                ? "bg-error text-on-primary animate-pulse"
+                : "liquid-orb-cta text-on-primary"
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            <span className="material-symbols-outlined ms-filled text-[22px]" aria-hidden="true">
               {isRecording ? "stop_circle" : "mic"}
             </span>
-            <span>{isRecording ? "停止" : "开口说"}</span>
-          </button>
-
-          <input
-            ref={inputRef}
-            type="text"
-            aria-label="输入英语回复"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="点左边说，或打字..."
-            className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-full bg-surface-low border border-outline-variant text-on-surface font-body text-[14px] focus:outline-none focus:border-primary"
-          />
-
-          <button
-            type="submit"
-            disabled={isSending || !draft.trim()}
-            className="min-h-[44px] px-4 py-2 rounded-full bg-primary text-on-primary font-headline text-[12px] font-bold shrink-0 active:scale-[0.96] stitch-transition cursor-pointer disabled:opacity-45"
-          >
-            发送
-          </button>
-        </form>
-      </section>
-
-      {/* iOS Compact Real-Time Oral Diagnosis Card */}
-      <article className="bg-surface-lowest rounded-xl border border-outline-variant p-4 shadow-sm space-y-3">
-        <header className="flex items-center justify-between gap-2 pb-2 border-b border-outline-variant">
-          <h2 className="font-headline text-[16px] font-bold text-on-surface">实时口语诊断卡</h2>
-          {latestDiagnosis ? (
-            <span className="px-2.5 py-1 rounded-full bg-spark-gold-soft text-secondary font-mono text-[13px] font-bold tabular-nums">
-              {latestDiagnosis.stars}/5 ★
+            <span>
+              {isRecording
+                ? "正在听你说… 点一下结束发送"
+                : isTranscribing
+                ? "正在识别语音..."
+                : `点这里开口回答 ${companion.name}`}
             </span>
-          ) : (
-            <span className="font-label text-[12px] text-on-surface-variant">开口后自动生成</span>
-          )}
-        </header>
+          </button>
 
-        {!latestDiagnosis ? (
-          <div className="space-y-2 text-[13px]">
-            <div className="p-3 rounded-lg bg-success-soft space-y-0.5">
-              <span className="font-headline text-[12px] font-bold text-success block">
-                三明治温和纠错
+          {/* Compact Secondary Row: Optional Hint Drawer + Keyboard Fallback */}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setShowScaffoldHints((v) => !v)}
+              className="inline-flex items-center gap-1 min-h-[34px] px-3 rounded-full bg-surface-low border border-outline-variant text-on-surface-variant hover:text-primary font-headline text-[12px] font-semibold active:scale-95 stitch-transition cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[15px] text-primary" aria-hidden="true">
+                lightbulb
               </span>
-              <p className="text-on-surface">
-                开口说一句后，立即生成：亮点表扬 + 语法与发音重音提醒 + 一键跟读地道升级句。
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-2.5 ios-enter">
-            <div className="p-3 rounded-lg bg-success-soft space-y-0.5">
-              <span className="font-headline text-[12px] font-bold text-success block">
-                亮点表扬
-              </span>
-              <p className="text-[13px] text-on-surface leading-relaxed">
-                {latestDiagnosis.praiseZh}
-              </p>
-            </div>
+              <span>{showScaffoldHints ? "收起开口提示" : "说不出来？点我看提示"}</span>
+            </button>
 
-            <div className="p-3 rounded-lg bg-surface-low border border-outline-variant space-y-1">
-              <span className="font-headline text-[12px] font-bold text-primary block">
-                语法优化 · 发音提醒
-              </span>
-              <p className="font-headline text-[13px] font-bold text-primary">
-                {latestDiagnosis.correctedSentence}
-              </p>
-              <p className="text-[12px] text-on-surface leading-relaxed">
-                {latestDiagnosis.grammarTipZh} {latestDiagnosis.pronunciationTipZh}
-              </p>
-            </div>
-
-            <div className="p-3 rounded-lg bg-primary-container flex items-center justify-between gap-2.5">
-              <div className="min-w-0">
-                <span className="font-label text-[11px] font-bold text-primary block">
-                  地道升级表达
-                </span>
-                <p className="font-headline text-[13px] text-on-primary-container font-bold">
-                  “{latestDiagnosis.nativeUpgrade}”
-                </p>
-              </div>
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => void speakOut(latestDiagnosis.nativeUpgrade)}
-                className="w-10 h-10 rounded-full bg-surface-lowest text-primary inline-flex items-center justify-center shrink-0 shadow-xs active:scale-95 stitch-transition cursor-pointer"
-                aria-label="听并跟读"
+                disabled={isSending}
+                onClick={() => void sendToCompanion("", true)}
+                className="min-h-[34px] px-2.5 rounded-full bg-secondary-container/75 text-secondary font-headline text-[11.5px] font-bold active:scale-95 stitch-transition cursor-pointer disabled:opacity-50"
               >
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                  volume_up
+                换简单问法
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTextInput((v) => !v)}
+                aria-label="切换打字输入"
+                className={`min-h-[34px] px-2.5 rounded-full border font-headline text-[11.5px] font-semibold inline-flex items-center gap-1 active:scale-95 stitch-transition cursor-pointer ${
+                  showTextInput
+                    ? "bg-primary-container text-primary border-primary/40"
+                    : "bg-surface-low border-outline-variant text-on-surface-variant"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  keyboard
                 </span>
+                <span>打字</span>
               </button>
             </div>
           </div>
-        )}
-      </article>
 
-      {/* iOS Textbook Speaking Missions Card */}
-      <article className="bg-surface-lowest rounded-xl border border-outline-variant p-4 shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-headline text-[16px] font-bold text-on-surface">
-            课本实战任务（{completedMissionsCount}/{activeTextbook.missions.length}）
-          </h2>
-          <span className="font-mono text-[13px] font-bold text-tertiary tabular-nums">
-            +45 XP
-          </span>
-        </div>
-
-        <ul className="space-y-2">
-          {activeTextbook.missions.map((mission) => (
-            <li
-              key={mission.id}
-              className={`flex items-start gap-2.5 p-2.5 rounded-lg ${
-                mission.completed
-                  ? "bg-success-soft"
-                  : "bg-surface-low border border-outline-variant"
-              }`}
-            >
-              <span
-                className={`material-symbols-outlined text-[18px] shrink-0 mt-0.5 ${
-                  mission.completed ? "ms-filled text-success" : "text-outline"
-                }`}
-                aria-hidden="true"
-              >
-                {mission.completed ? "check_circle" : "radio_button_unchecked"}
-              </span>
-              <div className="min-w-0">
-                <span className="text-[13px] font-semibold text-on-surface block">
-                  {mission.titleZh}
-                </span>
-                <span className="text-[11px] font-mono text-primary">{mission.targetPhrase}</span>
+          {/* On-Demand Speaking Scaffold Hints (Hidden by default to keep screen ultra-clean) */}
+          {showScaffoldHints && (
+            <div className="p-3 rounded-2xl bg-surface-low border border-outline-variant space-y-2.5 ios-enter">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-semibold text-primary block">示范你可以这样说</span>
+                  <p className="font-headline text-[13.5px] text-on-surface font-bold mt-0.5 leading-snug">
+                    {scaffolds.modelAnswer}
+                  </p>
+                  <p className="text-[11px] text-on-surface-variant mt-0.5">
+                    句型：{scaffolds.sentenceFrame}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void speakOut(scaffolds.modelAnswer)}
+                  aria-label="听示范发音"
+                  className="w-9 h-9 rounded-full bg-white border border-outline-variant text-primary inline-flex items-center justify-center shrink-0 active:scale-95 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    volume_up
+                  </span>
+                </button>
               </div>
-            </li>
-          ))}
-        </ul>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {scaffolds.keywords.slice(0, 4).map((kw) => (
+                  <button
+                    key={kw}
+                    type="button"
+                    onClick={() => void speakOut(kw)}
+                    className="min-h-[30px] px-2.5 rounded-full bg-white border border-outline-variant text-on-surface font-headline text-[11.5px] font-semibold active:scale-95 cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <span className="material-symbols-outlined text-[13px] text-primary" aria-hidden="true">
+                      volume_up
+                    </span>
+                    <span>{kw}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={isSending}
+                  onClick={() => void sendToCompanion(scaffolds.modelAnswer, false)}
+                  className="ml-auto min-h-[30px] px-3 rounded-full bg-tertiary text-on-tertiary font-headline text-[11.5px] font-bold active:scale-95 cursor-pointer disabled:opacity-50"
+                >
+                  照这句发送 →
+                </button>
+              </div>
+            </div>
+          )}
 
-        {/* Core Words Horizontal Scroll */}
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
-          {activeTextbook.vocabulary.map((v) => (
-            <button
-              key={v.word}
-              type="button"
-              onClick={() => void speakOut(v.word)}
-              className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1 rounded-full bg-surface-low border border-outline-variant text-on-surface font-headline text-[12px] font-bold shrink-0 active:scale-[0.96] stitch-transition cursor-pointer"
+          {/* Optional Text Input (Hidden by default so voice is the clear hero) */}
+          {showTextInput && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void sendToCompanion(draft, false);
+              }}
+              className="flex items-center gap-2 pt-0.5 ios-enter"
             >
-              <span className="material-symbols-outlined text-[15px] text-primary" aria-hidden="true">
+              <input
+                ref={inputRef}
+                type="text"
+                aria-label="输入外语回复"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder="输入你想说的话..."
+                className="flex-1 min-w-0 min-h-[42px] px-3.5 py-2 rounded-full bg-surface-low border border-outline-variant text-on-surface font-body text-[13.5px] focus:outline-none focus:border-primary"
+              />
+              <button
+                type="submit"
+                disabled={isSending || !draft.trim()}
+                className="min-h-[42px] px-4 rounded-full bg-primary text-on-primary font-headline text-[12.5px] font-bold shrink-0 active:scale-[0.96] stitch-transition cursor-pointer disabled:opacity-45"
+              >
+                发送
+              </button>
+            </form>
+          )}
+        </div>
+      </section>
+
+      {/* Real-Time Oral Feedback Card — Praise & Accent First, Grammar tucked as optional gentle hint */}
+      {latestDiagnosis && (
+        <article className="liquid-glass-card rounded-2xl p-4 space-y-2.5 ios-enter">
+          <header className="flex items-center justify-between gap-2 pb-2 border-b border-outline-variant/60">
+            <span className="font-headline text-[14.5px] font-bold text-on-surface">
+              开口反馈 · 已自动打卡
+            </span>
+            <span className="font-mono text-[13px] font-bold text-spark-gold tabular-nums">
+              {latestDiagnosis.stars}/5 ★
+            </span>
+          </header>
+
+          <p className="text-[13.5px] text-success font-semibold leading-relaxed">
+            {latestDiagnosis.praiseZh}
+          </p>
+
+          <div className="p-3 rounded-xl bg-primary-container/80 flex items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <span className="font-label text-[11px] font-bold text-primary block">
+                更地道的说法（点右边听并跟读）
+              </span>
+              <p className="font-headline text-[13.5px] text-on-primary-container font-bold">
+                “{latestDiagnosis.nativeUpgrade}”
+              </p>
+              {latestDiagnosis.pronunciationTipZh && (
+                <p className="text-[11.5px] text-on-primary-container/80 mt-1 leading-snug">
+                  口音小贴士：{latestDiagnosis.pronunciationTipZh}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => void speakOut(latestDiagnosis.nativeUpgrade)}
+              className="w-10 h-10 rounded-full bg-white text-primary inline-flex items-center justify-center shrink-0 shadow-xs active:scale-95 stitch-transition cursor-pointer"
+              aria-label="听并跟读"
+            >
+              <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
                 volume_up
               </span>
-              <span>{v.word}</span>
             </button>
-          ))}
-        </div>
+          </div>
 
-        {(allMissionsDone || sessionTurnsCount >= 2) && (
-          <button
-            type="button"
-            onClick={onGoToReading}
-            className="w-full flex items-center justify-between p-3 rounded-xl bg-primary-container text-on-primary-container font-headline text-[13px] font-bold active:scale-[0.98] stitch-transition cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
-                auto_stories
-              </span>
-              把今天新词变成专属微故事读一读
-            </span>
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              chevron_right
-            </span>
-          </button>
-        )}
-
-        {settings.dialectBreakEnabled && (
-          <button
-            type="button"
-            onClick={onOpenDialectBreak}
-            className="w-full flex items-center justify-between p-3 rounded-xl bg-spark-gold-soft border border-outline-variant active:scale-[0.98] stitch-transition cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-2 font-headline text-[13px] font-bold text-on-surface">
-              <span className="material-symbols-outlined text-[18px] text-spark-gold" aria-hidden="true">
-                sports_esports
-              </span>
-              课间放松 2 分钟 · 家乡话小游戏
-            </span>
-            <span className="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">
-              chevron_right
-            </span>
-          </button>
-        )}
-      </article>
+          {(latestDiagnosis.correctedSentence || latestDiagnosis.grammarTipZh) && (
+            <div className="pt-0.5">
+              <button
+                type="button"
+                onClick={() => setShowGrammarHint((v) => !v)}
+                className="text-[12px] font-semibold text-on-surface-variant hover:text-primary inline-flex items-center gap-1 cursor-pointer min-h-[32px]"
+              >
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  {showGrammarHint ? "expand_less" : "expand_more"}
+                </span>
+                <span>{showGrammarHint ? "收起表达小提示" : "顺便看看表达小提示（可选）"}</span>
+              </button>
+              {showGrammarHint && (
+                <div className="mt-1.5 p-3 rounded-xl bg-surface-low border border-outline-variant/70 space-y-1 ios-enter">
+                  {latestDiagnosis.correctedSentence && (
+                    <p className="font-headline text-[13px] font-bold text-on-surface">
+                      {latestDiagnosis.correctedSentence}
+                    </p>
+                  )}
+                  {latestDiagnosis.grammarTipZh && (
+                    <p className="text-[12px] text-on-surface-variant leading-relaxed">
+                      {latestDiagnosis.grammarTipZh}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </article>
+      )}
 
       {/* Stitch iOS Screen 6: Camera Viewfinder Textbook Snap Full-Screen Mobile Overlay */}
       {showSnapModal && (

@@ -3,7 +3,6 @@ import {
   CHINESE_TOOL_SAMPLES,
   COACH_LANGUAGES,
   HSKK_MOCK_PROMPTS,
-  MEMBERSHIP_PLANS,
   TONE_GAME_BANK,
 } from "../data/pronunciationPresets";
 import { playSpeech, stopActiveAudio } from "../lib/audio";
@@ -19,6 +18,13 @@ import type {
 
 type CoachSubTab = "test" | "daily" | "hskk" | "tool";
 type DailyBlock = "drill" | "srs" | "game";
+
+const SUPPORTED_LANGS_BY_TAB: Record<CoachSubTab, CoachLanguageId[]> = {
+  test: ["zh", "en", "fr", "ja", "es", "de", "ko", "it"],
+  daily: ["zh", "en"],
+  hskk: ["zh"],
+  tool: ["zh"],
+};
 
 interface ChineseToolResult {
   fullPhonetic: string;
@@ -37,7 +43,7 @@ interface PronunciationCoachProps {
   coachState: PronunciationCoachState;
   voiceName: VoiceName;
   onSelectLanguage: (lang: CoachLanguageId) => void;
-  onSelectPlan: (plan: MembershipPlanId) => void;
+  onSelectPlan?: (plan: MembershipPlanId) => void;
   onRecordAssessment: (
     assessment: PronunciationAssessment,
     meta?: {
@@ -45,6 +51,7 @@ interface PronunciationCoachProps {
       meaningZh?: string;
       countTowardDailyFreeLimit?: boolean;
       completedFull5WordTest?: boolean;
+      audioDataUrl?: string;
     }
   ) => void;
   onRecordHskk: (evaluation: HskkEvaluation) => void;
@@ -77,14 +84,12 @@ export function PronunciationCoach({
   coachState,
   voiceName,
   onSelectLanguage,
-  onSelectPlan,
   onRecordAssessment,
   onRecordHskk,
   onRecordGameWin,
 }: PronunciationCoachProps) {
   const [subTab, setSubTab] = useState<CoachSubTab>("test");
   const [dailyBlock, setDailyBlock] = useState<DailyBlock>("drill");
-  const [showPricingModal, setShowPricingModal] = useState(false);
 
   // 5-word free diagnostic state
   const [testIndex, setTestIndex] = useState(0);
@@ -100,6 +105,8 @@ export function PronunciationCoach({
   // Daily 5-min drill state
   const [selectedDrillId, setSelectedDrillId] = useState<string | null>(null);
   const [drillAssessment, setDrillAssessment] = useState<PronunciationAssessment | null>(null);
+  const [lastScoreDelta, setLastScoreDelta] = useState<number | null>(null);
+  const [showAdvancedTools, setShowAdvancedTools] = useState(false);
 
   // Tone mini-game state
   const [gameIndex, setGameIndex] = useState(0);
@@ -130,14 +137,15 @@ export function PronunciationCoach({
   const completedInLang = activeLang.testWords.filter((w) => Boolean(testResults[w.id]));
   const allFiveDone = completedInLang.length === activeLang.testWords.length;
 
-  const isPro = coachState.membershipPlan !== "free";
-  const remainingFree = Math.max(0, coachState.dailyFreeLimit - coachState.dailyFreeChecksUsed);
+  const supportedLangs = SUPPORTED_LANGS_BY_TAB[subTab];
 
   const langWeakCards = coachState.weakPhonemes.filter(
     (c) => c.languageId === coachState.selectedLanguage
   );
   const effectiveDrillCards =
-    langWeakCards.length > 0 ? langWeakCards : coachState.weakPhonemes;
+    langWeakCards.length > 0
+      ? langWeakCards
+      : coachState.weakPhonemes.filter((c) => supportedLangs.includes(c.languageId));
   const activeDrillCard =
     effectiveDrillCards.find((c) => c.id === selectedDrillId) ?? effectiveDrillCards[0] ?? null;
 
@@ -147,9 +155,17 @@ export function PronunciationCoach({
   const currentGameItem = TONE_GAME_BANK[gameIndex % TONE_GAME_BANK.length];
 
   useEffect(() => {
+    const allowed = SUPPORTED_LANGS_BY_TAB[subTab];
+    if (!allowed.includes(coachState.selectedLanguage)) {
+      onSelectLanguage(allowed[0]);
+    }
+  }, [subTab, coachState.selectedLanguage, onSelectLanguage]);
+
+  useEffect(() => {
     setTestIndex(0);
     setCoachError(null);
     setDrillAssessment(null);
+    setSelectedDrillId(null);
   }, [coachState.selectedLanguage]);
 
   useEffect(() => {
@@ -197,12 +213,6 @@ export function PronunciationCoach({
     meaningZh?: string;
     wordKey?: string;
   }) => {
-    if (params.context !== "test" && !isPro && remainingFree <= 0) {
-      setCoachError("今日免费 AI 纠音次数（5/5）已用完，升级 Pro 解锁无限练习与完整间隔复习。");
-      setShowPricingModal(true);
-      return;
-    }
-
     setCoachError(null);
     setIsEvaluating(true);
     try {
@@ -222,6 +232,17 @@ export function PronunciationCoach({
         throw new Error(err.error || "发音评测暂时繁忙，请重试。");
       }
       const data = (await res.json()) as PronunciationAssessment;
+      const audioDataUrl =
+        params.audioBase64 && params.mimeType
+          ? `data:${params.mimeType};base64,${params.audioBase64}`
+          : undefined;
+
+      const prevCard = coachState.weakPhonemes.find(
+        (c) =>
+          c.word.toLowerCase() === params.targetText.trim().toLowerCase() &&
+          c.languageId === params.languageId
+      );
+      setLastScoreDelta(prevCard ? data.overallScore - prevCard.lastScore : null);
 
       if (params.context === "test" && params.wordKey) {
         const nextMap = { ...testResults, [params.wordKey]: data };
@@ -233,6 +254,7 @@ export function PronunciationCoach({
           meaningZh: params.meaningZh,
           countTowardDailyFreeLimit: false,
           completedFull5WordTest: justFinishedAll5,
+          audioDataUrl,
         });
       } else if (params.context === "drill") {
         setDrillAssessment(data);
@@ -240,6 +262,7 @@ export function PronunciationCoach({
           phonetic: params.phonetic,
           meaningZh: params.meaningZh,
           countTowardDailyFreeLimit: true,
+          audioDataUrl,
         });
       } else {
         setToolAssessment(data);
@@ -247,6 +270,7 @@ export function PronunciationCoach({
           phonetic: params.phonetic,
           meaningZh: "自定义文本精练",
           countTowardDailyFreeLimit: true,
+          audioDataUrl,
         });
       }
     } catch (err) {
@@ -261,12 +285,6 @@ export function PronunciationCoach({
     mimeType?: string;
     spokenText?: string;
   }) => {
-    if (!isPro && hskkLevel !== "beginner" && coachState.hskkHistory.length >= 1) {
-      setCoachError("免费档支持体验 HSKK 初级模拟，升级 Pro 解锁中/高级无限模考与进阶声调报告。");
-      setShowPricingModal(true);
-      return;
-    }
-
     setCoachError(null);
     setIsEvaluating(true);
     setIsHskkTimerRunning(false);
@@ -365,11 +383,6 @@ export function PronunciationCoach({
       setCoachError("请输入想拆解声调和发音的中文句子。");
       return;
     }
-    if (!isPro && query.length > 35) {
-      setCoachError("免费中文工具支持 35 字以内即时拆解，升级 Pro 解锁长文本自定义逐音分析。");
-      setShowPricingModal(true);
-      return;
-    }
     setCoachError(null);
     setToolAssessment(null);
     setIsAnalyzingTool(true);
@@ -410,10 +423,17 @@ export function PronunciationCoach({
       <div className="flex items-end justify-between gap-2">
         <div>
           <p className="text-[12px] text-on-surface-variant">AI 综合发音评分</p>
-          <p className="font-mono text-[28px] font-bold text-primary leading-none tabular-nums">
-            {assessment.overallScore}
-            <span className="text-[13px] font-normal text-on-surface-variant ml-1">/ 100</span>
-          </p>
+          <div className="flex items-baseline gap-2">
+            <p className="font-mono text-[28px] font-bold text-primary leading-none tabular-nums">
+              {assessment.overallScore}
+              <span className="text-[13px] font-normal text-on-surface-variant ml-1">/ 100</span>
+            </p>
+            {lastScoreDelta !== null && lastScoreDelta > 0 && (
+              <span className="font-headline text-[12px] font-bold text-success">
+                比上次进步 +{lastScoreDelta} 分
+              </span>
+            )}
+          </div>
         </div>
         <div className="text-right text-[12px] text-on-surface-variant font-mono tabular-nums space-y-0.5">
           <p>
@@ -494,58 +514,42 @@ export function PronunciationCoach({
 
   return (
     <div className="space-y-4 ios-enter">
-      {/* Top Freemium Quota Bar & Pro Upgrade Trigger */}
+      {/* Top Header & Language Selector */}
       <section className="bg-surface-lowest rounded-2xl border border-outline-variant p-3.5 shadow-sm space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="font-headline text-[17px] font-bold text-on-surface leading-tight">
-              AI 发音教练
-            </h1>
-            <p className="text-[12px] text-on-surface-variant mt-0.5 truncate">
-              {isPro ? (
-                <>
-                  Pro 会员已解锁
-                  <span className="mx-1.5" aria-hidden="true">·</span>
-                  8 语种无限练与 HSKK 全套模拟
-                </>
-              ) : (
-                <>
-                  免注册 5 词测音
-                  <span className="mx-1.5" aria-hidden="true">·</span>
-                  今日精练剩余{" "}
-                  <span className="font-mono font-bold text-primary tabular-nums">
-                    {remainingFree}/{coachState.dailyFreeLimit}
-                  </span>
-                </>
-              )}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowPricingModal(true)}
-            className={`min-h-[40px] px-3.5 py-1.5 rounded-full font-headline text-[12px] font-bold whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.96] stitch-transition ${
-              isPro
-                ? "bg-spark-gold-soft text-warning border border-spark-gold/40"
-                : "bg-secondary text-on-secondary shadow-sm"
-            }`}
-          >
-            {isPro ? "管理会员" : "解锁 Pro"}
-          </button>
+        <div className="min-w-0">
+          <h1 className="font-headline text-[17px] font-bold text-on-surface leading-tight">
+            AI 发音教练
+          </h1>
+          <p className="text-[12px] text-on-surface-variant mt-0.5 truncate">
+            {subTab === "daily"
+              ? "5 分钟针对性练音 · 当前支持中文与英语"
+              : subTab === "hskk" || subTab === "tool"
+              ? "中文普通话专项评测与声调拆解"
+              : "逐音素与声调 AI 评测 · 点击麦克风直接练"}
+          </p>
         </div>
 
-        {/* 8-Language Selector */}
+        {/* 8-Language Selector (greyed out & disabled when unsupported in current tab) */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
           {COACH_LANGUAGES.map((lang) => {
-            const active = lang.id === coachState.selectedLanguage;
+            const isSupported = supportedLangs.includes(lang.id);
+            const active = isSupported && lang.id === coachState.selectedLanguage;
             return (
               <button
                 key={lang.id}
                 type="button"
-                onClick={() => onSelectLanguage(lang.id)}
-                className={`min-h-[38px] px-3 py-1.5 rounded-xl font-headline text-[12px] font-bold whitespace-nowrap shrink-0 cursor-pointer stitch-transition ${
-                  active
-                    ? "bg-primary text-on-primary shadow-sm"
-                    : "bg-surface-low text-on-surface-variant border border-outline-variant/60"
+                disabled={!isSupported}
+                aria-disabled={!isSupported}
+                title={isSupported ? lang.nameZh : `${lang.nameZh}暂未开放该模式`}
+                onClick={() => {
+                  if (isSupported) onSelectLanguage(lang.id);
+                }}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl font-headline text-[12px] font-bold whitespace-nowrap shrink-0 stitch-transition ${
+                  !isSupported
+                    ? "bg-surface-low/50 text-on-surface-variant/40 border border-outline-variant/40 opacity-50 cursor-not-allowed"
+                    : active
+                    ? "bg-primary text-on-primary shadow-sm cursor-pointer"
+                    : "bg-surface-low text-on-surface-variant border border-outline-variant/60 cursor-pointer"
                 }`}
               >
                 {lang.nameZh}
@@ -555,14 +559,12 @@ export function PronunciationCoach({
           })}
         </div>
 
-        {/* 4-Mode Segmented Control */}
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-surface-low border border-outline-variant/60">
+        {/* Focused 2-Mode Primary Switcher (Advanced HSKK/Chinese tool tucked neatly below) */}
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-low border border-outline-variant/60">
           {(
             [
-              { id: "test", label: "5词测音" },
-              { id: "daily", label: "5分钟练" },
-              { id: "hskk", label: "HSKK模拟" },
-              { id: "tool", label: "中文工具" },
+              { id: "test", label: "开口测口音 (5词)" },
+              { id: "daily", label: "每日练口音 (5分钟)" },
             ] as Array<{ id: CoachSubTab; label: string }>
           ).map((item) => {
             const active = subTab === item.id;
@@ -574,7 +576,7 @@ export function PronunciationCoach({
                   setSubTab(item.id);
                   setCoachError(null);
                 }}
-                className={`min-h-[38px] rounded-lg font-headline text-[12px] font-bold whitespace-nowrap cursor-pointer stitch-transition ${
+                className={`min-h-[40px] rounded-lg font-headline text-[12.5px] font-bold whitespace-nowrap cursor-pointer stitch-transition ${
                   active
                     ? "bg-surface-lowest text-primary shadow-xs"
                     : "text-on-surface-variant"
@@ -914,63 +916,40 @@ export function PronunciationCoach({
               <div className="flex items-center justify-between text-[12px] text-on-surface-variant">
                 <span>艾宾浩斯错音间隔排期（1天 → 2天 → 4天 → 7天）</span>
                 <span className="font-mono font-bold text-primary">
-                  {isPro ? "Pro 全量解锁" : "免费试看 1 张"}
+                  {effectiveDrillCards.length} 张可练
                 </span>
               </div>
 
               <div className="divide-y divide-outline-variant/60 border border-outline-variant/70 rounded-xl overflow-hidden bg-surface-low/50">
-                {effectiveDrillCards.map((card, idx) => {
-                  const locked = !isPro && idx > 0;
-                  return (
-                    <div
-                      key={card.id}
-                      className="p-3 flex items-center justify-between gap-3 bg-surface-lowest"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-headline text-[14px] font-bold text-on-surface truncate">
-                          {card.word}{" "}
-                          <span className="font-mono text-[12px] font-normal text-primary">
-                            {card.phonetic}
-                          </span>
-                        </p>
-                        <p className="text-[11px] text-on-surface-variant mt-0.5 truncate">
-                          {card.focusTag} · 间隔 {card.intervalDays} 天 · 到期 {card.dueDate}
-                        </p>
-                      </div>
-                      {locked ? (
-                        <button
-                          type="button"
-                          onClick={() => setShowPricingModal(true)}
-                          className="min-h-[36px] px-3 rounded-full bg-spark-gold-soft text-warning font-headline text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          Pro 解锁
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedDrillId(card.id);
-                            setDailyBlock("drill");
-                          }}
-                          className="min-h-[36px] px-3 rounded-full bg-primary-container text-on-primary-container font-headline text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          去复习
-                        </button>
-                      )}
+                {effectiveDrillCards.map((card) => (
+                  <div
+                    key={card.id}
+                    className="p-3 flex items-center justify-between gap-3 bg-surface-lowest"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-headline text-[14px] font-bold text-on-surface truncate">
+                        {card.word}{" "}
+                        <span className="font-mono text-[12px] font-normal text-primary">
+                          {card.phonetic}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-on-surface-variant mt-0.5 truncate">
+                        {card.focusTag} · 间隔 {card.intervalDays} 天 · 到期 {card.dueDate}
+                      </p>
                     </div>
-                  );
-                })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedDrillId(card.id);
+                        setDailyBlock("drill");
+                      }}
+                      className="min-h-[36px] px-3 rounded-full bg-primary-container text-on-primary-container font-headline text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      去复习
+                    </button>
+                  </div>
+                ))}
               </div>
-
-              {!isPro && (
-                <button
-                  type="button"
-                  onClick={() => setShowPricingModal(true)}
-                  className="w-full min-h-[44px] rounded-full bg-secondary text-on-secondary font-headline text-[13px] font-bold cursor-pointer"
-                >
-                  解锁 Pro 完整间隔复习曲线与无限纠音
-                </button>
-              )}
             </div>
           )}
 
@@ -1227,10 +1206,10 @@ export function PronunciationCoach({
         <section className="bg-surface-lowest rounded-2xl border border-outline-variant p-4 shadow-sm space-y-4">
           <div>
             <p className="text-[12px] text-on-surface-variant">
-              免注册开放工具 · 自然流量获客页
+              中文声调标注与逐字口型提示
             </p>
             <h2 className="font-headline text-[16px] font-bold text-on-surface mt-0.5">
-              免费中文发音与声调拆解工具
+              中文发音与声调拆解工具
             </h2>
           </div>
 
@@ -1256,7 +1235,7 @@ export function PronunciationCoach({
               rows={2}
               value={toolText}
               onChange={(e) => setToolText(e.target.value)}
-              placeholder="输入任意中文句子、绕口令或 HSKK 备考文本（Pro 解锁长文本自定义分析）..."
+              placeholder="输入任意中文句子、绕口令或 HSKK 备考文本..."
               className="w-full p-3 rounded-xl bg-surface-low border border-outline-variant text-[13px] text-on-surface focus:outline-none focus:border-primary"
             />
             <div className="flex items-center gap-2">
@@ -1346,92 +1325,54 @@ export function PronunciationCoach({
         </section>
       )}
 
-      {/* FREEMIUM PRICING BOTTOM SHEET MODAL (Monthly / Annual / Lifetime) */}
-      {showPricingModal && (
-        <div
-          className="fixed inset-0 z-50 bg-on-surface/50 backdrop-blur-xs flex items-end justify-center"
-          role="dialog"
-          aria-modal="true"
-          aria-label="升级 AI 发音教练 Pro 会员"
+      {/* Quiet Secondary Access for Advanced Chinese Tools (keeps main kid view ultra-clean) */}
+      <div className="pt-1">
+        <button
+          type="button"
+          onClick={() => setShowAdvancedTools((v) => !v)}
+          className="w-full min-h-[40px] px-3.5 rounded-xl bg-surface-low/80 border border-outline-variant/60 flex items-center justify-between text-[12px] font-semibold text-on-surface-variant cursor-pointer"
         >
-          <div className="w-full max-w-[430px] max-h-[88vh] overflow-y-auto bg-surface-lowest rounded-t-3xl p-5 space-y-4 shadow-2xl">
-            <div className="w-10 h-1 rounded-full bg-outline-variant mx-auto" />
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="font-headline text-[18px] font-bold text-on-surface">
-                  升级 AI 发音教练 Pro
-                </h2>
-                <p className="text-[12px] text-on-surface-variant mt-0.5">
-                  免费档每日限 5 次 · Pro 解锁 8 语种无限练、间隔复习、自定义文本与 HSKK 进阶分析
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPricingModal(false)}
-                aria-label="关闭弹窗"
-                className="w-10 h-10 rounded-full bg-surface-low text-on-surface inline-flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
-            </div>
+          <span>更多中文专项工具（HSKK 模拟 · 声调拆解）</span>
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+            {showAdvancedTools || subTab === "hskk" || subTab === "tool"
+              ? "expand_less"
+              : "expand_more"}
+          </span>
+        </button>
 
-            <div className="space-y-2.5">
-              {MEMBERSHIP_PLANS.map((plan) => {
-                const selected = coachState.membershipPlan === plan.id;
-                return (
-                  <button
-                    key={plan.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectPlan(plan.id);
-                      setShowPricingModal(false);
-                      setCoachError(null);
-                    }}
-                    className={`w-full text-left p-4 rounded-2xl border cursor-pointer stitch-transition space-y-1.5 ${
-                      selected
-                        ? "bg-primary-container border-primary"
-                        : plan.id === "annual"
-                        ? "bg-surface-low border-secondary/60"
-                        : "bg-surface-lowest border-outline-variant"
-                    }`}
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-headline text-[15px] font-bold text-on-surface">
-                        {plan.nameZh}
-                        {plan.badge ? (
-                          <span className="text-[11px] font-semibold text-secondary ml-2">
-                            {plan.badge}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="font-mono text-[16px] font-bold text-primary tabular-nums">
-                        {plan.priceLabel}
-                      </span>
-                    </div>
-                    <p className="text-[12px] text-on-surface-variant">{plan.subLabel}</p>
-                    <p className="text-[11px] text-on-surface-variant pt-1">
-                      {plan.perks.join(" · ")}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-
-            {isPro && (
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectPlan("free");
-                  setShowPricingModal(false);
-                }}
-                className="w-full min-h-[42px] rounded-full bg-surface-low text-on-surface-variant font-headline text-[12px] font-bold cursor-pointer"
-              >
-                切回免费档（体验每日 5 次限额）
-              </button>
-            )}
+        {(showAdvancedTools || subTab === "hskk" || subTab === "tool") && (
+          <div className="grid grid-cols-2 gap-2 mt-2 ios-enter">
+            <button
+              type="button"
+              onClick={() => {
+                setSubTab("hskk");
+                setCoachError(null);
+              }}
+              className={`min-h-[40px] rounded-xl font-headline text-[12px] font-bold cursor-pointer border stitch-transition ${
+                subTab === "hskk"
+                  ? "bg-primary text-on-primary border-primary"
+                  : "bg-surface-lowest text-on-surface border-outline-variant"
+              }`}
+            >
+              HSKK 口语模拟
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSubTab("tool");
+                setCoachError(null);
+              }}
+              className={`min-h-[40px] rounded-xl font-headline text-[12px] font-bold cursor-pointer border stitch-transition ${
+                subTab === "tool"
+                  ? "bg-primary text-on-primary border-primary"
+                  : "bg-surface-lowest text-on-surface border-outline-variant"
+              }`}
+            >
+              中文声调拆解工具
+            </button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

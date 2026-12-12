@@ -24,7 +24,6 @@ import type {
   VoiceName,
 } from "../types/learning";
 import { AvatarWorkshop } from "./AvatarWorkshop";
-import { LanguageRadarChart } from "./LanguageRadarChart";
 import { LiquidGlassSurface } from "./LiquidGlassSurface";
 import { QuickPlacementTest } from "./QuickPlacementTest";
 
@@ -567,18 +566,15 @@ export function ProfileAndSquadHub({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onCheckInToday}
-                  disabled={isCheckedInToday}
-                  className={`min-h-[36px] px-3 rounded-full font-headline text-[12px] font-bold shrink-0 cursor-pointer stitch-transition ${
+                <span
+                  className={`inline-flex items-center min-h-[32px] px-3 rounded-full font-headline text-[11.5px] font-bold shrink-0 ${
                     isCheckedInToday
-                      ? "bg-success-soft text-success cursor-default"
-                      : "bg-secondary text-on-secondary shadow-xs active:scale-95"
+                      ? "bg-success-soft text-success"
+                      : "bg-surface-low border border-outline-variant text-on-surface-variant"
                   }`}
                 >
-                  {isCheckedInToday ? "已打卡 ✓" : "打卡"}
-                </button>
+                  {isCheckedInToday ? "已自动打卡 ✓" : "待练习打卡"}
+                </span>
               </div>
 
               {avatarError && (
@@ -587,16 +583,24 @@ export function ProfileAndSquadHub({
                 </p>
               )}
 
-              {/* BASEBALL-STYLE 5-AXIS CAPABILITY RADAR CHART */}
-              <LanguageRadarChart
-                scores={state.radarScores}
-                isEvaluated={Boolean(state.latestAssessment)}
-                levelLabel={state.settings.levelLabel}
-                onStartAssessment={() => {
-                  setShowPlacementTest(true);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-              />
+              <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-surface-low border border-outline-variant/70">
+                <div className="min-w-0">
+                  <p className="text-[11px] text-on-surface-variant">当前语言定级</p>
+                  <p className="font-headline text-[13.5px] font-bold text-on-surface truncate">
+                    {state.settings.levelLabel}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPlacementTest(true);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="min-h-[36px] px-3.5 rounded-full bg-primary-container text-on-primary-container font-headline text-[12px] font-bold whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.97] stitch-transition"
+                >
+                  {state.latestAssessment ? "重新自测" : "5分钟自测"}
+                </button>
+              </div>
 
               {/* Latest Assessment Insight Card (if evaluated) */}
               {state.latestAssessment && (
